@@ -1,2 +1,5 @@
-# lector-specs-voz
-App de escritorio que explica specs de PRs de GitHub por voz, con interrupciones. Electron + Go + whisper.cpp.
+# Oracle
+
+Desktop app that explains specs from GitHub PRs by voice, paragraph by paragraph, and lets you interrupt it to ask why.
+
+Electron + Go + whisper.cpp. See [`docs/inception.md`](docs/inception.md) for scope and requirements.
