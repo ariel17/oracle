@@ -1,347 +1,347 @@
-# Inception: Lector conversacional de specs por voz
+# Oracle — Inception: conversational voice reader for specs
 
-> Estado: borrador para discusión · Fecha: 2026-12-08 · Autor: @ariel17
+> Status: draft for discussion · Date: 2026-12-08 · Author: @ariel17
 >
-> Este documento es la fuente de requerimientos del proyecto. Los issues referencian sus IDs (`RF-xx`, `RNF-xx`). Los cambios de alcance se hacen por PR sobre este archivo.
+> This document is the project's source of requirements. Issues reference its IDs (`FR-xx`, `NFR-xx`). Scope changes are made through PRs against this file.
 
-## 1. Problema
+## 1. Problem
 
-Leer un spec es lento y pasivo. Las decisiones aparecen como afirmaciones y el razonamiento queda implícito o repartido en otras secciones. En un review de PR esto se multiplica: hay que reconstruir por qué se decidió cada cosa, muchas veces a partir de la discusión del PR.
+Reading a spec is slow and passive. Decisions show up as statements, and the reasoning is implicit or scattered across other sections. In a PR review this gets worse: the reviewer has to rebuild why each thing was decided, often from the PR discussion.
 
-## 2. Visión
+## 2. Vision
 
-Una app de escritorio que recorre por voz un spec de un PR de GitHub, párrafo por párrafo. Por cada uno explica qué afirma, cómo se llega a esa conclusión y qué supone. El usuario la interrumpe en cualquier momento ("¿por qué?", "dame un ejemplo", "más simple") y la explicación se extiende sobre la frase que estaba sonando.
+A desktop app that walks through a spec from a GitHub PR by voice, paragraph by paragraph. For each one it explains what it states, how that conclusion is reached, and what it assumes. The user can interrupt at any moment ("why?", "give me an example", "simpler") and the explanation expands on the sentence that was playing.
 
-**Principio rector: fidelidad antes que fluidez.** Muchas veces el spec no dice por qué decidió algo. El sistema siempre distingue en voz alta entre lo que dice el spec, lo que se deduce de otras secciones y lo que es inferencia propia.
+**Guiding principle: faithfulness over fluency.** Specs often don't say why something was decided. The system always says out loud whether something comes from the spec, is deduced from other sections, or is its own inference.
 
-## 3. Objetivos y no-objetivos
+## 3. Goals and non-goals
 
-### Objetivos
+### Goals
 
-1. Entender un spec de 10 a 30 páginas sin mirar la pantalla, con auriculares.
-2. Explicar cada párrafo en 20 a 45 segundos: qué afirma, por qué y qué supone.
-3. Cortar el audio en menos de 250 ms cuando el usuario habla y retomar desde la frase interrumpida.
-4. Profundizar por niveles: cada "¿por qué?" baja un nivel sobre el mismo punto; "seguí" vuelve al recorrido.
-5. Marcar siempre el origen de cada razón: spec, otra sección, comentario del PR o inferencia.
-6. Dejar al final un resumen de la sesión con dudas y notas, listo para pegar como comentario de review.
+1. Understand a 10 to 30 page spec without looking at the screen, with headphones.
+2. Explain each paragraph in 20 to 45 seconds: what it states, why, and what it assumes.
+3. Cut the audio in under 250 ms when the user speaks, and resume from the interrupted sentence.
+4. Go deeper by levels: each "why?" goes one level down on the same point; "continue" returns to the walkthrough.
+5. Always label the origin of each reason: spec, another section, PR comment, or inference.
+6. End with a session summary of questions and notes, ready to paste as a review comment.
 
-### No-objetivos
+### Non-goals
 
-- Editar el spec o publicar comentarios en el PR (el resumen se copia a mano).
-- Sesiones multiusuario o revisión en equipo.
-- Escribir specs nuevos.
-- Funcionar sin conexión: GitHub y el LLM requieren red.
-- Control por voz fuera del recorrido del spec (ver §4.1).
+- Editing the spec or posting comments on the PR (the summary is copied by hand).
+- Multi-user sessions or team review.
+- Writing new specs.
+- Working offline: GitHub and the LLM require network access.
+- Voice control outside the spec walkthrough (see §4.1).
 
-## 4. Experiencia de usuario
+## 4. User experience
 
-### 4.1 Principio de interacción
+### 4.1 Interaction principle
 
-**La voz controla solo el recorrido del spec.** Elegir proyecto, PR, spec y modo, exportar el resumen o retomar una sesión se hace a mano en la interfaz.
+**Voice controls only the spec walkthrough.** Choosing the project, PR, spec and mode, exporting the summary, or resuming a session is done by hand in the UI.
 
-### 4.2 Flujo de una sesión
+### 4.2 Session flow
 
-1. **Proyecto.** La app abre en el selector de proyectos. Un proyecto es un repo de GitHub que el usuario agrega una vez (owner/repo y, opcionalmente, las rutas donde viven los specs). Propone el último usado.
-2. **PR.** Lista de PRs abiertos del proyecto (ver §6.2). El usuario elige uno.
-3. **Spec.** Si el PR cambia más de un spec, el usuario elige cuál. Elige además el modo: *documento completo* o *solo cambios*.
-4. **Recorrido.** Por cada párrafo: lo lee o lo parafrasea, lo explica y hace una pausa de 1,5 s, que es la ventana natural para preguntar.
-5. **Cierre.** Al terminar o al pedirlo, genera un resumen escrito con decisiones clave, preguntas del usuario y notas.
+1. **Project.** The app opens on the project picker. A project is a GitHub repo the user adds once (owner/repo and, optionally, the paths where specs live). It preselects the last one used.
+2. **PR.** List of the project's open PRs (see §6.2). The user picks one.
+3. **Spec.** If the PR changes more than one spec, the user picks one, and also the mode: *full document* or *changes only*.
+4. **Walkthrough.** For each paragraph: read or paraphrase it, explain it, and pause for 1.5 s, which is the natural window for questions.
+5. **Wrap-up.** When finished or on request, it produces a written summary of key decisions, the user's questions, and notes.
 
-Abrir un Markdown o PDF local queda como opción secundaria del menú.
+Opening a local Markdown or PDF file is a secondary menu option.
 
-### 4.3 Modos de lectura
+### 4.3 Reading modes
 
-| Modo | Qué hace | Cuándo |
+| Mode | What it does | When |
 | --- | --- | --- |
-| Solo explicar (por defecto) | Parafrasea y explica sin leer el texto | Ataca el tedio |
-| Leer y explicar | Lee textual y después explica | Specs cortos o críticos |
-| Vistazo | Una o dos frases por párrafo, sin justificación | Primer recorrido |
-| Solo cambios | Recorre solo párrafos nuevos o modificados del PR | Segunda vuelta de review |
+| Explain only (default) | Paraphrases and explains without reading the text | Tackles the tedium |
+| Read and explain | Reads verbatim, then explains | Short or critical specs |
+| Skim | One or two sentences per paragraph, no justification | First pass |
+| Changes only | Walks only new or modified paragraphs in the PR | Second review pass |
 
-### 4.4 Comandos de voz
+### 4.4 Voice commands
 
-Se entienden en lenguaje natural. Todos actúan sobre el spec en curso.
+Understood as natural language. All of them act on the current spec. The MVP voice language is Spanish; the examples below are in English for readability.
 
-| Intent | Ejemplos | Qué hace |
+| Intent | Examples | What it does |
 | --- | --- | --- |
-| `por_que` | "¿por qué?", "¿de dónde sale eso?" | Baja un nivel de profundidad sobre la frase interrumpida |
-| `ejemplo` | "dame un ejemplo" | Da un caso concreto del punto actual |
-| `simplificar` | "más simple", "no entendí" | Reformula con menos jerga |
-| `alternativas` | "¿qué otras opciones había?" | Alternativas y por qué se descartaron, si el spec lo dice |
-| `pregunta_libre` | cualquier otra pregunta sobre el contenido | Responde usando el spec como contexto |
-| `seguir` | "seguí", "dale" | Vuelve al recorrido donde quedó |
-| `repetir` | "repetí", "¿cómo?" | Repite la última frase o explicación |
-| `navegar` | "volvé al anterior", "saltá a seguridad" | Mueve el cursor dentro del spec |
-| `nota` | "anotá que esto hay que charlarlo" | Guarda una nota atada al párrafo |
-| `pausa` | "pará", "esperá" | Pausa sin perder la posición |
-| `ruido` | "ajá", tos, charla de fondo | No interrumpe; retoma enseguida |
+| `why` | "why?", "where does that come from?" | Goes one level deeper on the interrupted sentence |
+| `example` | "give me an example" | Gives a concrete case of the current point |
+| `simplify` | "simpler", "I didn't get it" | Rephrases with less jargon |
+| `alternatives` | "what other options were there?" | Alternatives and why they were discarded, if the spec says |
+| `free_question` | any other question about the content | Answers using the spec as context |
+| `continue` | "go on", "ok" | Returns to the walkthrough where it stopped |
+| `repeat` | "repeat", "what?" | Repeats the last sentence or explanation |
+| `navigate` | "go back", "jump to security" | Moves the cursor within the spec |
+| `note` | "note that we need to discuss this" | Saves a note attached to the paragraph |
+| `pause` | "stop", "wait" | Pauses without losing the position |
+| `noise` | "uh-huh", a cough, background talk | Does not interrupt; resumes right away |
 
-### 4.5 Ejemplo
+### 4.5 Example
 
-> **Sistema:** Este párrafo decide que los eventos se procesan con entrega al-menos-una-vez y consumidores idempotentes. El spec lo justifica en la sección 3: perder un pago es peor que procesarlo dos…
+> **System:** This paragraph decides that events are processed with at-least-once delivery and idempotent consumers. The spec justifies it in section 3: losing a payment is worse than processing it tw…
 >
-> **Usuario:** ¿Por qué no exactamente-una-vez?
+> **User:** Why not exactly-once?
 >
-> **Sistema:** El spec no lo discute. Una razón probable es que exactamente-una-vez entre servicios exige transacciones distribuidas o un broker que lo garantice, y eso suma latencia y acoplamiento. ¿Sigo con el párrafo?
+> **System:** The spec doesn't discuss it. A likely reason is that exactly-once across services requires distributed transactions or a broker that guarantees it, which adds latency and coupling. Shall I continue with the paragraph?
 >
-> **Usuario:** Dale.
+> **User:** Go on.
 >
-> **Sistema:** …procesarlo dos veces, siempre que el consumidor detecte duplicados por el id del evento.
+> **System:** …processing it twice, as long as the consumer detects duplicates by event id.
 
-## 5. Requisitos funcionales
+## 5. Functional requirements
 
-| ID | Requisito | Fase |
+| ID | Requirement | Phase |
 | --- | --- | --- |
-| RF-01 | Ingerir specs desde un PR de GitHub y archivos Markdown y PDF locales | MVP |
-| RF-02 | Segmentar en secciones y párrafos; tratar tablas, listas y bloques de código como unidades | MVP |
-| RF-03 | Leer o parafrasear cada párrafo y explicarlo según el modo elegido | MVP |
-| RF-04 | Detectar la voz del usuario mientras habla el sistema y cortar el audio (barge-in) | MVP |
-| RF-05 | Clasificar lo que dijo el usuario en un intent; ignorar ruido y muletillas | MVP |
-| RF-06 | Anclar cada pregunta a la frase que se estaba diciendo al interrumpir | MVP |
-| RF-07 | Profundizar por niveles con una pila: cada "¿por qué?" apila, "seguí" vacía la pila y retoma | MVP |
-| RF-08 | Etiquetar cada razón con su origen: spec (con sección), deducción entre secciones, comentario del PR o inferencia | MVP |
-| RF-09 | Navegar por voz dentro del spec: anterior, siguiente, ir a sección, repetir | MVP |
-| RF-10 | Convertir contenido no hablable: describir tablas, resumir código, expandir siglas la primera vez | MVP |
-| RF-11 | Autenticarse en GitHub (device flow o token) y acceder a repos privados | MVP |
-| RF-12 | Configurar proyectos (repos) y listar sus PRs abiertos, marcando los que tocan specs y los que piden review al usuario | MVP |
-| RF-13 | Listar los specs que cambia un PR y dejar elegir cuál recorrer | MVP |
-| RF-14 | Modo solo cambios: recorrer los párrafos nuevos o modificados entre base y head | MVP |
-| RF-15 | Pre-generar la explicación del párrafo siguiente mientras suena el actual | Fase 2 |
-| RF-16 | Guardar notas por voz atadas al párrafo | Fase 2 |
-| RF-17 | Exportar un resumen de sesión listo para pegar como comentario de review | Fase 2 |
-| RF-18 | Retomar una sesión otro día; si el PR cambió, ofrecer recorrer solo lo nuevo | Fase 2 |
-| RF-19 | Usar los comentarios de review del PR como evidencia del "por qué" | Fase 2 |
-| RF-20 | Atajos de teclado para todo lo que no es el recorrido | Fase 2 |
-| RF-21 | Ajustar el nivel técnico al usuario ("soy backend, no expliques qué es una cola") | Fase 2 |
-| RF-22 | Consultar otras fuentes (ADRs, tickets, código del repo) para justificar con evidencia real | Fase 3 |
-| RF-23 | Señalar huecos: decisiones sin justificación, contradicciones entre secciones | Fase 3 |
+| FR-01 | Ingest specs from a GitHub PR and from local Markdown and PDF files | MVP |
+| FR-02 | Segment into sections and paragraphs; treat tables, lists and code blocks as units | MVP |
+| FR-03 | Read or paraphrase each paragraph and explain it according to the selected mode | MVP |
+| FR-04 | Detect the user's voice while the system speaks and cut the audio (barge-in) | MVP |
+| FR-05 | Classify what the user said into an intent; ignore noise and filler words | MVP |
+| FR-06 | Anchor each question to the sentence being spoken at the moment of interruption | MVP |
+| FR-07 | Go deeper by levels with a stack: each "why?" pushes, "continue" clears the stack and resumes | MVP |
+| FR-08 | Label each reason with its origin: spec (with section), cross-section deduction, PR comment, or inference | MVP |
+| FR-09 | Navigate by voice within the spec: previous, next, go to section, repeat | MVP |
+| FR-10 | Convert non-speakable content: describe tables, summarize code, expand acronyms on first use | MVP |
+| FR-11 | Authenticate with GitHub (device flow or token) and access private repos | MVP |
+| FR-12 | Configure projects (repos) and list their open PRs, flagging those that touch specs and those requesting the user's review | MVP |
+| FR-13 | List the specs a PR changes and let the user pick one | MVP |
+| FR-14 | Changes-only mode: walk new or modified paragraphs between base and head | MVP |
+| FR-15 | Pre-generate the next paragraph's explanation while the current one plays | Phase 2 |
+| FR-16 | Save voice notes attached to the paragraph | Phase 2 |
+| FR-17 | Export a session summary ready to paste as a review comment | Phase 2 |
+| FR-18 | Resume a session on another day; if the PR changed, offer to walk only what's new | Phase 2 |
+| FR-19 | Use PR review comments as evidence for the "why" | Phase 2 |
+| FR-20 | Keyboard shortcuts for everything outside the walkthrough | Phase 2 |
+| FR-21 | Adapt the technical level to the user ("I'm a backend dev, don't explain what a queue is") | Phase 2 |
+| FR-22 | Query other sources (ADRs, tickets, repo code) to justify with real evidence | Phase 3 |
+| FR-23 | Flag gaps: unjustified decisions, contradictions between sections | Phase 3 |
 
-## 6. Integración con GitHub
+## 6. GitHub integration
 
-### 6.1 Qué lee
+### 6.1 What it reads
 
-| Dato | Para qué | API |
+| Data | Purpose | API |
 | --- | --- | --- |
-| PRs abiertos del proyecto, con archivos y reviews pedidas | Lista de PRs | GraphQL `repository.pullRequests(states: OPEN)` con `files` y `reviewRequests` |
-| Archivos cambiados en el PR | Detectar specs (`.md`, `.mdx`, `.adoc`, `.rst`, rutas configurables) | `GET /repos/{owner}/{repo}/pulls/{n}/files` |
-| Contenido en el SHA de head | Texto a recorrer | `GET /repos/{owner}/{repo}/contents/{path}?ref={head_sha}` |
-| Contenido en el SHA de base | Modo solo cambios | Mismo endpoint con `ref={base_sha}` |
-| Título y descripción del PR | Contexto para las explicaciones | `GET /repos/{owner}/{repo}/pulls/{n}` |
-| Comentarios de review y conversación | Evidencia del "por qué" (fase 2) | `GET .../pulls/{n}/comments`, `GET .../issues/{n}/comments` |
+| Open PRs of the project, with files and requested reviews | PR list | GraphQL `repository.pullRequests(states: OPEN)` with `files` and `reviewRequests` |
+| Files changed in the PR | Detect specs (`.md`, `.mdx`, `.adoc`, `.rst`, configurable paths) | `GET /repos/{owner}/{repo}/pulls/{n}/files` |
+| Content at the head SHA | Text to walk through | `GET /repos/{owner}/{repo}/contents/{path}?ref={head_sha}` |
+| Content at the base SHA | Changes-only mode | Same endpoint with `ref={base_sha}` |
+| PR title and description | Context for explanations | `GET /repos/{owner}/{repo}/pulls/{n}` |
+| Review and conversation comments | Evidence for the "why" (phase 2) | `GET .../pulls/{n}/comments`, `GET .../issues/{n}/comments` |
 
-### 6.2 Lista de PRs abiertos
+### 6.2 Open PR list
 
-Cada fila muestra número, título, autor, última actualización, si es borrador, si pide review al usuario, los specs que toca (con líneas agregadas y quitadas) y, si ya hay sesión, el avance y si el PR cambió desde entonces. Por defecto muestra solo PRs que tocan specs, con los que piden review al usuario arriba. Filtros: todos, solo mi review, por etiqueta. Se refresca al abrir, a mano o cada 5 minutos con la ventana visible. Se maneja con mouse y teclado.
+Each row shows number, title, author, last update, whether it's a draft, whether it requests the user's review, the specs it touches (with lines added and removed) and, if a session exists, the progress and whether the PR changed since. By default it shows only PRs that touch specs, with those requesting the user's review on top. Filters: all, my review only, by label. Refreshes on open, manually, or every 5 minutes while the window is visible. Operated with mouse and keyboard.
 
-### 6.3 Modo solo cambios
+### 6.3 Changes-only mode
 
-Compara base y head a nivel de párrafo, no de línea. Recorre solo párrafos nuevos o modificados y, en cada modificado, dice primero qué cambió. Los párrafos sin cambios quedan como contexto.
+Compares base and head at paragraph level, not line level. Walks only new or modified paragraphs and, for each modified one, first says what changed. Unchanged paragraphs remain as context.
 
-### 6.4 Comentarios del review como evidencia (fase 2)
+### 6.4 Review comments as evidence (phase 2)
 
-Los comentarios anclados a líneas del spec se mapean a segmentos. Si discuten una decisión, la razón se cita con origen `pr`: "en el review preguntaron por qué no Kafka, y el autor respondió que…".
+Comments anchored to spec lines are mapped to segments. If they discuss a decision, the reason is cited with origin `pr`: "in the review someone asked why not Kafka, and the author replied that…".
 
-### 6.5 Autenticación
+### 6.5 Authentication
 
-- Device flow de OAuth de GitHub (no necesita servidor propio) o token fine-grained con lectura de *Contents* y *Pull requests*.
-- Si `gh` está autenticado, ofrecer reutilizar esa sesión.
-- Token en el llavero del sistema operativo.
-- GitHub Enterprise Server con URL base configurable.
+- GitHub OAuth device flow (no backend server needed) or a fine-grained token with read access to *Contents* and *Pull requests*.
+- If `gh` is authenticated, offer to reuse that session.
+- Token stored in the OS keychain.
+- GitHub Enterprise Server with configurable base URL.
 
-## 7. Arquitectura
+## 7. Architecture
 
-### 7.1 Decisiones
+### 7.1 Decisions
 
-| Decisión | Elección | Por qué |
+| Decision | Choice | Why |
 | --- | --- | --- |
-| Plataforma | App de escritorio local | El barge-in no depende de la red; specs internos quedan en disco; sin servidor que operar |
-| Shell y audio | Electron | Trae Chromium con la misma cancelación de eco en todos los sistemas operativos. Los webviews del sistema (Tauri, Wails) tienen errores conocidos con micrófono y reproducción simultáneos |
-| Backend | Go, como proceso hijo de Electron | El orquestador es concurrencia: varios streams y cancelaciones constantes |
-| STT | whisper.cpp vía bindings de Go | Local, sin depender de servicios externos |
-| TTS | Motor local a definir | Debe entregar marcas de tiempo por palabra |
-| LLM | API en la nube, detrás de un puerto | Calidad del razonamiento; proveedor intercambiable |
-| Pipeline | En cascada (STT → LLM → TTS), no voz a voz | Lectura exacta, anclaje por palabra y verificación del origen de cada razón antes de hablar |
-| Persistencia | SQLite + índice vectorial en disco | Local, sin infraestructura |
+| Platform | Local desktop app | Barge-in doesn't depend on the network; internal specs stay on disk; no server to operate |
+| Shell and audio | Electron | Ships Chromium with the same echo cancellation on every OS. System webviews (Tauri, Wails) have known bugs with simultaneous mic capture and playback |
+| Backend | Go, as a child process of Electron | The orchestrator is all concurrency: several streams and constant cancellations |
+| STT | whisper.cpp via Go bindings | Local, no external service |
+| TTS | Local engine, to be decided | Must provide per-word timestamps |
+| LLM | Cloud API, behind a port | Reasoning quality; swappable provider |
+| Pipeline | Cascaded (STT → LLM → TTS), not speech-to-speech | Exact reading, per-word anchoring, and verifying each reason's origin before speaking |
+| Persistence | SQLite + on-disk vector index | Local, no infrastructure |
 
-### 7.2 Componentes
+### 7.2 Components
 
 ```mermaid
 flowchart LR
-  subgraph Electron["Electron: audio y UI"]
-    MIC["Micrófono + AEC"] --> VAD["VAD local<br/>corta audio < 250 ms"]
-    VAD --> PLAY["Reproductor<br/>reporta posición"]
+  subgraph Electron["Electron: audio and UI"]
+    MIC["Mic + AEC"] --> VAD["Local VAD<br/>cuts audio < 250 ms"]
+    VAD --> PLAY["Player<br/>reports position"]
   end
-  subgraph Go["Backend en Go"]
-    ORQ["Orquestador<br/>máquina de estados<br/>cursor + pila de niveles<br/>prefetch"]
+  subgraph Go["Go backend"]
+    ORQ["Orchestrator<br/>state machine<br/>cursor + depth stack<br/>prefetch"]
     STT["STT<br/>whisper.cpp"]
-    INT["Detector de intents"]
-    EXP["Motor de explicación"]
-    TTS["TTS local"]
-    PRE["Preprocesado<br/>segmentos, glosario,<br/>resumen, grafo"]
-    DB[("SQLite<br/>+ índice vectorial")]
+    INT["Intent detector"]
+    EXP["Explanation engine"]
+    TTS["Local TTS"]
+    PRE["Preprocessing<br/>segments, glossary,<br/>summary, graph"]
+    DB[("SQLite<br/>+ vector index")]
   end
-  LLM(["LLM por API"])
+  LLM(["LLM API"])
   GH(["GitHub API"])
-  Electron <-- "WebSocket localhost<br/>PCM + eventos" --> ORQ
+  Electron <-- "localhost WebSocket<br/>PCM + events" --> ORQ
   ORQ --> STT & INT & EXP & TTS
   INT & EXP & PRE --> LLM
   GH --> PRE --> DB
   ORQ --> DB
 ```
 
-| Componente | Responsabilidad | Corre en |
+| Component | Responsibility | Runs in |
 | --- | --- | --- |
-| Audio y UI | Captura con `getUserMedia` y cancelación de eco, VAD, reproducción, posición por palabra, pantallas | Electron (renderer) |
-| Orquestador | Máquina de estados, cursor, pila de profundidad, prefetch, cancelación | Backend en Go |
-| STT | Transcripción al terminar el turno | whisper.cpp desde Go |
-| Detector de intents | Clasificar la transcripción | LLM chico por API |
-| Motor de explicación | JSON de explicación y conversión a texto hablado | LLM por API |
-| TTS | Voz en streaming con marcas por palabra | Motor local desde Go |
-| Preprocesado | Segmentar, extraer, glosario, resumen, grafo, embeddings | Goroutine en el backend |
-| Almacén | Documentos, caché, sesiones, eventos | SQLite + índice vectorial |
+| Audio and UI | Capture with `getUserMedia` and echo cancellation, VAD, playback, per-word position, screens | Electron (renderer) |
+| Orchestrator | State machine, cursor, depth stack, prefetch, cancellation | Go backend |
+| STT | Transcription at end of turn | whisper.cpp from Go |
+| Intent detector | Classify the transcription | Small LLM via API |
+| Explanation engine | Explanation JSON and conversion to spoken text | LLM via API |
+| TTS | Streaming voice with per-word timestamps | Local engine from Go |
+| Preprocessing | Segment, extract, glossary, summary, graph, embeddings | Goroutine in the backend |
+| Store | Documents, cache, sessions, events | SQLite + vector index |
 
-### 7.3 Detalles del backend
+### 7.3 Backend details
 
-- Electron lanza el binario de Go al iniciar; se comunican por WebSocket en localhost con un token generado en cada arranque.
-- El micrófono se procesa en Chromium. Al backend solo llega audio PCM de 16 kHz mientras hay voz. El TTS vuelve en chunks con sus marcas de palabra.
-- Cada generación en curso (LLM o TTS) corre con su propio `context.Context`; el barge-in lo cancela.
-- Arquitectura hexagonal: el orquestador en el núcleo y puertos para STT, TTS, LLM, fuente de specs y almacenamiento, con un adaptador por implementación (whisper.cpp, proveedor de LLM, GitHub, archivo local, SQLite). Fakes para tests.
+- Electron starts the Go binary on launch; they talk over a localhost WebSocket with a token generated per launch.
+- The microphone is processed in Chromium. Only 16 kHz PCM audio reaches the backend, and only while there is voice. TTS comes back in chunks with word timestamps.
+- Every in-flight generation (LLM or TTS) runs with its own `context.Context`; barge-in cancels it.
+- Hexagonal architecture: the orchestrator at the core, with ports for STT, TTS, LLM, spec source and storage, and one adapter per implementation (whisper.cpp, LLM provider, GitHub, local file, SQLite). Fakes for tests.
 
-## 8. Modelo de interrupción
+## 8. Interruption model
 
-Cualquier voz del usuario corta el audio y lleva la sesión a *Escuchando*; recién ahí se decide si era pregunta, comando o ruido.
+Any user voice cuts the audio and moves the session to *Listening*; only then does the system decide whether it was a question, a command, or noise.
 
 ```mermaid
 stateDiagram-v2
-  state Recorrido {
-    Leyendo --> Explicando: fin
-    Explicando --> Ventana: fin
-    Ventana --> Leyendo: 1,5 s sin voz / siguiente párrafo
+  state Walkthrough {
+    Reading --> Explaining: done
+    Explaining --> Window: done
+    Window --> Reading: 1.5 s without voice / next paragraph
   }
-  Recorrido --> Escuchando: voz detectada
-  Escuchando --> Recorrido: ruido / retoma
-  Escuchando --> Respondiendo: pregunta
-  Respondiendo --> Escuchando: voz
-  Respondiendo --> Recorrido: seguir / retoma
-  Escuchando --> Pausado: pausa
-  Pausado --> Escuchando: voz
+  Walkthrough --> Listening: voice detected
+  Listening --> Walkthrough: noise / resume
+  Listening --> Answering: question
+  Answering --> Listening: voice
+  Answering --> Walkthrough: continue / resume
+  Listening --> Paused: pause
+  Paused --> Listening: voice
 ```
 
-*Navegar* sale de *Escuchando* y entra a *Leyendo* en otro párrafo.
+*Navigate* leaves *Listening* and enters *Reading* on another paragraph.
 
-### 8.1 Secuencia de un barge-in
+### 8.1 Barge-in sequence
 
-1. **0 ms.** El VAD detecta voz con más de 120 ms de duración (filtra clics y golpes).
-2. **< 50 ms.** Electron baja el TTS a cero y le pasa al orquestador la posición: segmento, frase y palabra.
-3. **En paralelo.** El orquestador cancela generación y TTS en curso y guarda el ancla.
-4. **Fin de turno.** whisper.cpp transcribe y el detector de intents clasifica.
-5. **Decisión.** `ruido` retoma desde el inicio de la frase cortada; una pregunta pasa a *Respondiendo*.
+1. **0 ms.** The VAD detects voice longer than 120 ms (filters clicks and bumps).
+2. **< 50 ms.** Electron mutes TTS and sends the orchestrator the position: segment, sentence, and word.
+3. **In parallel.** The orchestrator cancels the in-flight generation and TTS and stores the anchor.
+4. **End of turn.** whisper.cpp transcribes and the intent detector classifies.
+5. **Decision.** `noise` resumes from the start of the cut sentence; a question moves to *Answering*.
 
-### 8.2 Anclaje
+### 8.2 Anchoring
 
-El ancla es la frase que sonaba al cortar. Si se cortó en las primeras 3 palabras, el ancla es la frase anterior. Si la pregunta nombra un concepto, se busca en el párrafo actual y los 3 anteriores.
+The anchor is the sentence that was playing when cut. If it was cut within its first 3 words, the anchor is the previous sentence. If the question names a concept, it is searched in the current paragraph and the 3 previous ones.
 
-### 8.3 Pila de profundidad
+### 8.3 Depth stack
 
-Cada "¿por qué?" sobre la misma ancla apila un nivel, hasta el 3. Una pregunta sobre otra cosa reemplaza la pila. "Seguí" vacía la pila y retoma desde el inicio de la frase cortada.
+Each "why?" on the same anchor pushes a level, up to 3. A question about something else replaces the stack. "Continue" clears the stack and resumes from the start of the cut sentence.
 
-## 9. Generación de explicaciones
+## 9. Explanation generation
 
-### 9.1 Preprocesado (una vez por spec)
+### 9.1 Preprocessing (once per spec)
 
-1. Segmentar en árbol sección → párrafo, con ids estables.
-2. Extraer por párrafo: afirmaciones, decisiones, requisitos y términos definidos.
-3. Glosario global y resumen del documento (~300 palabras).
-4. Grafo de referencias: qué párrafos justifican, contradicen o dependen de cuáles.
-5. Embeddings de párrafos para preguntas libres.
+1. Segment into a section → paragraph tree with stable ids.
+2. Extract per paragraph: claims, decisions, requirements, and defined terms.
+3. Global glossary and document summary (~300 words).
+4. Reference graph: which paragraphs justify, contradict, or depend on which.
+5. Paragraph embeddings for free questions.
 
-### 9.2 Contexto por explicación
+### 9.2 Context per explanation
 
-Párrafo actual, ruta de secciones, resumen, vecinos en el grafo, entradas del glosario, título y descripción del PR, lo ya explicado en la sesión y el perfil del usuario.
+Current paragraph, section path, summary, graph neighbors, glossary entries, PR title and description, what was already explained in the session, and the user profile.
 
-### 9.3 Salida estructurada
+### 9.3 Structured output
 
 ```json
 {
-  "afirmacion": "Los eventos se entregan al-menos-una-vez",
-  "razones": [
-    {"texto": "Perder un pago es peor que duplicarlo", "origen": "spec", "ref": "§3.2"},
-    {"texto": "Exactamente-una-vez exige coordinación costosa", "origen": "inferencia"}
+  "claim": "Events are delivered at-least-once",
+  "reasons": [
+    {"text": "Losing a payment is worse than duplicating it", "origin": "spec", "ref": "§3.2"},
+    {"text": "Exactly-once requires costly coordination", "origin": "inference"}
   ],
-  "supuestos": ["Los consumidores pueden ser idempotentes"],
-  "alternativas": [],
-  "confianza": "media"
+  "assumptions": ["Consumers can be idempotent"],
+  "alternatives": [],
+  "confidence": "medium"
 }
 ```
 
-Un segundo paso lo convierte en texto para el oído: frases de menos de 20 palabras, sin listas ni paréntesis, con el origen dicho en voz.
+A second step turns it into text for the ear: sentences under 20 words, no lists or parentheses, with the origin spoken out loud.
 
-### 9.4 Niveles de profundidad
+### 9.4 Depth levels
 
-| Nivel | Qué responde |
+| Level | What it answers |
 | --- | --- |
-| 0 | Qué dice el párrafo y su razón principal |
-| 1 | Cadena de razonamiento y supuestos |
-| 2 | Alternativas y costos de cada una |
-| 3 | Primeros principios del dominio |
+| 0 | What the paragraph says and its main reason |
+| 1 | Chain of reasoning and assumptions |
+| 2 | Alternatives and the cost of each |
+| 3 | First principles of the domain |
 
-### 9.5 Reglas de fidelidad
+### 9.5 Faithfulness rules
 
-- Una razón con origen `spec` o `pr` debe citar algo que exista; si no se verifica, se degrada a `inferencia`.
-- Si el spec no justifica algo, decirlo antes de inferir.
-- Nunca atribuir al autor una intención que no escribió.
-- Con confianza baja, decirlo y ofrecer dejarlo como nota.
+- A reason with origin `spec` or `pr` must cite something that exists; if the citation doesn't verify, it is downgraded to `inference`.
+- If the spec doesn't justify something, say so before inferring.
+- Never attribute to the author an intention they didn't write.
+- With low confidence, say so and offer to keep it as a note.
 
-## 10. Modelo de datos
+## 10. Data model
 
-| Entidad | Campos clave | Notas |
+| Entity | Key fields | Notes |
 | --- | --- | --- |
-| Proyecto | id, host, owner, repo, rutas de specs, orden | Base de la lista de PRs |
-| Documento | id, título, tipo de fuente (archivo, PR), hash de contenido, resumen, glosario | El hash invalida el caché |
-| FuentePR | documento_id, proyecto_id, número, ruta, SHA base, SHA head, título, descripción | Specs de GitHub |
-| ComentarioPR | fuentepr_id, autor, cuerpo, línea, segmento_id, hilo, fecha | Fase 2 |
-| Segmento | id, documento_id, ruta de sección, orden, tipo, texto, estado de cambio, afirmaciones, embedding | Unidad de lectura |
-| Referencia | origen_id, destino_id, tipo (justifica, depende, contradice) | Grafo |
-| Explicación | segmento_id, nivel, modo, perfil, json, texto hablado, marcas por palabra | Caché |
-| Sesión | id, documento_id, cursor, pila de profundidad, modo, SHA visto, estado | Retomar y detectar cambios |
-| Evento | sesión_id, timestamp, tipo, transcripción, ancla, latencias | Resumen y métricas |
+| Project | id, host, owner, repo, spec paths, order | Basis for the PR list |
+| Document | id, title, source type (file, PR), content hash, summary, glossary | The hash invalidates the cache |
+| PRSource | document_id, project_id, number, path, base SHA, head SHA, title, description | GitHub specs |
+| PRComment | prsource_id, author, body, line, segment_id, thread, date | Phase 2 |
+| Segment | id, document_id, section path, order, type, text, change status, claims, embedding | Reading unit |
+| Reference | source_id, target_id, type (justifies, depends, contradicts) | Graph |
+| Explanation | segment_id, level, mode, profile, json, spoken text, word timestamps | Cache |
+| Session | id, document_id, cursor, depth stack, mode, seen SHA, status | Resume and detect changes |
+| Event | session_id, timestamp, type, transcription, anchor, latencies | Summary and metrics |
 
-## 11. Requisitos no funcionales
+## 11. Non-functional requirements
 
-| ID | Métrica | p50 | p95 |
+| ID | Metric | p50 | p95 |
 | --- | --- | --- | --- |
-| RNF-01 | Voz del usuario → audio del sistema cortado | 150 ms | 250 ms |
-| RNF-02 | Fin de la pregunta → primer audio de la respuesta | 1,2 s | 2,5 s |
-| RNF-03 | Fin de un párrafo → inicio del siguiente (con prefetch) | 0,3 s | 0,8 s |
-| RNF-04 | Spec de 30 páginas → listo para empezar | 20 s | 60 s |
-| RNF-05 | Interrupciones falsas por ruido o eco | < 1 cada 30 min | |
+| NFR-01 | User voice → system audio cut | 150 ms | 250 ms |
+| NFR-02 | End of question → first audio of the answer | 1.2 s | 2.5 s |
+| NFR-03 | End of a paragraph → start of the next (with prefetch) | 0.3 s | 0.8 s |
+| NFR-04 | 30-page spec → ready to start | 20 s | 60 s |
+| NFR-05 | False interruptions from noise or echo | < 1 per 30 min | |
 
-- **RNF-06 Privacidad:** spec, índice y sesiones en disco local, con opción de borrarlos. A la nube solo viaja el texto que necesita el LLM, con un proveedor que no entrene con los datos. El audio no se guarda.
-- **RNF-07 Seguridad:** acceso de solo lectura a GitHub; token en el llavero del sistema operativo; WebSocket local con token por arranque.
-- **RNF-08 Plataforma:** el MVP apunta a un sistema operativo; los demás en fase 2.
+- **NFR-06 Privacy:** spec, index and sessions on local disk, with the option to delete them. Only the text the LLM needs goes to the cloud, with a provider that doesn't train on the data. Audio is not stored.
+- **NFR-07 Security:** read-only GitHub access; token in the OS keychain; local WebSocket with a per-launch token.
+- **NFR-08 Platform:** the MVP targets one operating system; the others in phase 2.
 
-## 12. Riesgos
+## 12. Risks
 
-| Riesgo | Impacto | Mitigación |
+| Risk | Impact | Mitigation |
 | --- | --- | --- |
-| El LLM inventa razones y las presenta como del spec | Alto | Salida estructurada con origen, verificación de citas, decir "el spec no lo justifica" |
-| Barge-in falso por ruido, eco o un "ajá" | Medio | AEC, duración mínima de voz, intent `ruido` que retoma sin comentar |
-| Pregunta anclada a la frase equivocada | Medio | Reglas de anclaje y búsqueda del concepto en párrafos recientes |
-| Las explicaciones son tan largas como el spec | Alto | Límite de 45 s por párrafo, modo vistazo, medir abandono |
-| Latencia alta en preguntas | Medio | Prefetch del nivel 1, streaming, frase puente si tarda más de 1 s |
-| Costo por sesión del LLM | Bajo a medio | Caché por documento y nivel; modelo chico para intents |
+| The LLM invents reasons and presents them as the spec's | High | Structured output with origin, citation verification, saying "the spec doesn't justify this" |
+| False barge-in from noise, echo, or an "uh-huh" | Medium | AEC, minimum voice duration, `noise` intent that resumes silently |
+| Question anchored to the wrong sentence | Medium | Anchoring rules and concept search in recent paragraphs |
+| Explanations as long as the spec itself | High | 45 s limit per paragraph, skim mode, measure drop-off |
+| High latency on questions | Medium | Level-1 prefetch, streaming, bridge phrase if it takes over 1 s |
+| LLM cost per session | Low to medium | Cache per document and level; small model for intents |
 
-## 13. Preguntas abiertas
+## 13. Open questions
 
-- [ ] ¿Modo por defecto: leer o solo explicar? Se propone *solo explicar*; validar con 3 specs reales.
-- [ ] ¿Qué motor local de TTS? Debe entregar marcas de tiempo por palabra.
-- [ ] ¿Qué tamaño de modelo de Whisper y qué proveedor de LLM?
-- [ ] ¿Con qué sistema operativo arranca el MVP?
-- [ ] ¿Hace falta palabra de activación, o alcanza con hablar encima?
-- [ ] Idiomas: MVP en español; specs en inglés explicados en español parece el caso más común.
+- [ ] Default mode: read or explain only? Proposal: *explain only*; validate with 3 real specs.
+- [ ] Which local TTS engine? It must provide per-word timestamps.
+- [ ] Which Whisper model size and which LLM provider?
+- [ ] Which operating system does the MVP start with?
+- [ ] Is a wake word needed, or is talking over the system enough?
+- [ ] Languages: MVP voice in Spanish; English specs explained in Spanish seems the most common case.
 
-## 14. Plan por fases
+## 14. Phased plan
 
-1. **MVP (uso personal).** Electron + backend en Go, whisper.cpp, LLM por API. Proyectos, lista de PRs abiertos, specs de un PR y modo solo cambios. Barge-in, intents `por_que`, `seguir`, `repetir`, `navegar`, `simplificar`, niveles 0 a 2, origen de cada razón. Sin persistencia de sesión. **Criterio de salida:** recorrer 3 specs reales de más de 15 páginas y preferirlo a leerlos.
-2. **Fase 2.** Comentarios de review como evidencia, atajos de teclado, prefetch, notas, resumen exportable, retomar sesiones, perfil técnico, otros sistemas operativos.
-3. **Fase 3.** ADRs, tickets y código del repo como evidencia; detección de huecos y contradicciones.
+1. **MVP (personal use).** Electron + Go backend, whisper.cpp, LLM via API. Projects, open PR list, specs of a PR, and changes-only mode. Barge-in, intents `why`, `continue`, `repeat`, `navigate`, `simplify`, levels 0 to 2, origin of each reason. No session persistence. **Exit criterion:** walk through 3 real specs over 15 pages and prefer it to reading them.
+2. **Phase 2.** Review comments as evidence, keyboard shortcuts, prefetch, notes, exportable summary, session resume, technical profile, other operating systems.
+3. **Phase 3.** ADRs, tickets and repo code as evidence; detection of gaps and contradictions.
