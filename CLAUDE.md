@@ -42,7 +42,7 @@ backend/             Go
     ports/           interfaces: STT, TTS, LLM, SpecSource, Store, Clock
       fakes/         in-memory fake for every port, for tests
       storetest/     contract suite every Store implementation must pass
-    adapters/        one package per implementation (stdioipc today; whispercpp, llm, github, localfile, sqlite, tts to come)
+    adapters/        one package per implementation (stdioipc, anthropic; whispercpp, github, localfile, sqlite, tts to come)
 docs/                inception and decisions
 ```
 
