@@ -23,7 +23,7 @@ Oracle is a desktop app that walks through a spec from a GitHub PR by voice, par
 | TTS | Local engine, to be decided (must provide per-word timestamps) |
 | LLM | Cloud API, behind a port |
 | Persistence | SQLite + on-disk vector index |
-| IPC | Localhost WebSocket with a per-launch token |
+| IPC | Length-prefixed frames over the backend's stdin/stdout ([`docs/ipc.md`](docs/ipc.md)) |
 
 ## Layout
 
@@ -46,7 +46,7 @@ backend/             Go
 docs/                inception and decisions
 ```
 
-Until #6 lands, Electron and the backend talk over stdin/stdout (`adapters/stdioipc`); the backend exits when its stdin closes.
+Electron and the backend talk over the backend's stdin/stdout with length-prefixed frames (`adapters/stdioipc`, `app/src/main/protocol.ts`, [`docs/ipc.md`](docs/ipc.md)). stdout carries frames only; the backend logs to stderr and exits when its stdin closes.
 
 ## Commands
 
@@ -109,7 +109,7 @@ Every change ships with tests at the levels that apply. A PR without them is not
 Covers the seams between modules. Examples:
 
 - Orchestrator + SQLite store on a temp file.
-- Electron ↔ backend over the real localhost WebSocket, including the per-launch token.
+- Electron ↔ backend over the real stdio pipes: framing, latency, and audio throughput.
 - whisper.cpp adapter with a small model and recorded WAV fixtures in Spanish.
 - GitHub adapter against recorded HTTP fixtures (`httptest`), never the live API.
 - LLM adapter against recorded responses, including streaming and cancellation.
