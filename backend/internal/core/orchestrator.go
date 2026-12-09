@@ -462,7 +462,7 @@ func (o *Orchestrator) resumeWalkthrough(fromStart bool) {
 func (o *Orchestrator) navigate(target string) {
 	o.stopJob()
 	o.stack = nil
-	next := o.segIndex
+	var next int
 	switch target {
 	case TargetPrevious:
 		next = max(o.segIndex-1, 0)
