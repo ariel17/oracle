@@ -11,7 +11,7 @@ Oracle is a desktop app that walks through a spec from a GitHub PR by voice, par
 - `docs/inception.md` is the source of truth for scope. Read it before implementing anything new.
 - Requirements have IDs (`FR-xx`, `NFR-xx`). Every issue and PR references the IDs it covers.
 - If a task contradicts the inception or needs something it doesn't cover, don't settle it in code: propose the change in a PR against `docs/inception.md` or raise it as a question on the issue.
-- Don't add functionality outside the current phase (see §14 of the inception).
+- Don't add functionality outside the current version. `ROADMAP.md` maps versions (`v0.1.0`, `v0.2.0`, …) to milestones and issues, ordered by dependency.
 
 ## Stack
 
