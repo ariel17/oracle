@@ -37,8 +37,11 @@ app/                 Electron (TypeScript)
 backend/             Go
   cmd/oracle-backend/  backend binary
   internal/
-    core/            domain and orchestrator (state machine, cursor, depth stack)
-    ports/           interfaces: STT, TTS, LLM, SpecSource, Store
+    domain/          data model (inception §10); standard library only
+    core/            orchestrator (state machine, cursor, depth stack); depends on domain and ports
+    ports/           interfaces: STT, TTS, LLM, SpecSource, Store, Clock
+      fakes/         in-memory fake for every port, for tests
+      storetest/     contract suite every Store implementation must pass
     adapters/        one package per implementation (stdioipc today; whispercpp, llm, github, localfile, sqlite, tts to come)
 docs/                inception and decisions
 ```
@@ -61,7 +64,8 @@ Requires Go (version in `backend/go.mod`) and Node 22.
 
 ## Architecture rules
 
-- **Hexagonal.** `core` never imports adapters or provider SDKs; it depends only on `ports`. Each provider (whisper.cpp, LLM, GitHub, SQLite, TTS) is an adapter.
+- **Hexagonal.** `core` never imports adapters or provider SDKs; it depends only on `domain` and `ports`. `ports` depends only on `domain`. Each provider (whisper.cpp, LLM, GitHub, SQLite, TTS) is an adapter. Import tests in each package enforce this.
+- **Streaming ports** return `iter.Seq2[T, error]`: the stream ends on exhaustion, when the caller breaks, or after one error (`ctx.Err()` on cancellation). See the package doc in `ports`.
 - **Fakes for tests.** Every port has an in-memory fake. Orchestrator tests never touch the network, audio, or models.
 - **Cancellation.** Every in-flight generation (LLM, TTS) receives a `context.Context`. Barge-in cancels that context; nothing may keep speaking or generating afterwards.
 - **Audio cut is local.** VAD and TTS muting live in Electron and don't wait for the backend (NFR-01: ≤ 250 ms p95).
