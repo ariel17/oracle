@@ -318,7 +318,7 @@ A second step turns it into text for the ear: sentences under 20 words, no lists
 
 - **NFR-06 Privacy:** spec, index and sessions on local disk, with the option to delete them. Only the text the LLM needs goes to the cloud, with a provider that doesn't train on the data. Audio is not stored.
 - **NFR-07 Security:** read-only GitHub access; token in the OS keychain; local WebSocket with a per-launch token.
-- **NFR-08 Platform:** the MVP targets one operating system; the others in phase 2.
+- **NFR-08 Platform:** the MVP targets macOS and Linux (see [`docs/decisions/0001-mvp-os.md`](decisions/0001-mvp-os.md)); Windows comes in phase 2.
 
 ## 12. Risks
 
@@ -336,12 +336,12 @@ A second step turns it into text for the ear: sentences under 20 words, no lists
 - [ ] Default mode: read or explain only? Proposal: *explain only*; validate with 3 real specs.
 - [ ] Which local TTS engine? It must provide per-word timestamps.
 - [ ] Which Whisper model size and which LLM provider?
-- [ ] Which operating system does the MVP start with?
+- [x] Which operating system does the MVP start with? macOS and Linux ([decision 0001](decisions/0001-mvp-os.md)).
 - [ ] Is a wake word needed, or is talking over the system enough?
 - [ ] Languages: MVP voice in Spanish; English specs explained in Spanish seems the most common case.
 
 ## 14. Phased plan
 
 1. **MVP (personal use).** Electron + Go backend, whisper.cpp, LLM via API. Projects, open PR list, specs of a PR, and changes-only mode. Barge-in, intents `why`, `continue`, `repeat`, `navigate`, `simplify`, levels 0 to 2, origin of each reason. No session persistence. **Exit criterion:** walk through 3 real specs over 15 pages and prefer it to reading them.
-2. **Phase 2.** Review comments as evidence, keyboard shortcuts, prefetch, notes, exportable summary, session resume, technical profile, other operating systems.
+2. **Phase 2.** Review comments as evidence, keyboard shortcuts, prefetch, notes, exportable summary, session resume, technical profile, Windows support.
 3. **Phase 3.** ADRs, tickets and repo code as evidence; detection of gaps and contradictions.
