@@ -1,0 +1,24 @@
+{
+  "name": "oracle-app",
+  "version": "0.1.0-dev",
+  "private": true,
+  "description": "Oracle desktop app: Electron shell, UI and audio",
+  "main": "dist/main/main.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.json && tsc -p tsconfig.renderer.json && cp src/renderer/index.html dist/renderer/index.html",
+    "start": "npm run build && electron .",
+    "lint": "eslint . && tsc -p tsconfig.json --noEmit && tsc -p tsconfig.renderer.json --noEmit",
+    "test": "vitest run",
+    "test:e2e": "npm run build && playwright test"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.0",
+    "@playwright/test": "^1.65.2",
+    "@types/node": "^22.0.0",
+    "electron": "^45.7.0",
+    "eslint": "^10.16.0",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.75.0",
+    "vitest": "^5.1.2"
+  }
+}

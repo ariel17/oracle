@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'" />
+    <title>Oracle</title>
+    <style>
+      body { font-family: system-ui, sans-serif; margin: 2rem; color: #222; }
+      .status { font-weight: 600; }
+      .status[data-state="ready"] { color: #1a7f37; }
+      .status[data-state="error"] { color: #cf222e; }
+    </style>
+  </head>
+  <body>
+    <h1>Oracle</h1>
+    <p>Backend: <span class="status" data-testid="backend-status" data-state="starting">starting…</span></p>
+    <p>
+      <button data-testid="ping" disabled>Ping backend</button>
+      <span data-testid="ping-result"></span>
+    </p>
+    <script src="renderer.js"></script>
+  </body>
+</html>
