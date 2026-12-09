@@ -1,0 +1,152 @@
+# utterance	intent	target (navigate only)
+¿Por qué?	why
+por qué	why
+¿Y por qué?	why
+¿Por qué hacen eso?	why
+¿Por qué no usan exactamente una vez?	why
+¿Y eso de dónde sale?	why
+¿Por qué decidieron eso?	why
+¿Cuál es la razón de eso?	why
+¿Por qué es así?	why
+¿Por qué al menos una vez?	why
+¿Por qué tiene que ser idempotente?	why
+¿Por qué siete días de retención?	why
+¿Qué justifica eso?	why
+¿Y por qué no lo hicieron sincrónico?	why
+¿Por qué ese límite?	why
+¿Y eso por qué sería mejor?	why
+¿Por qué lo necesitan?	why
+Esperá, ¿por qué?	why
+¿Por qué importa eso?	why
+¿Por qué firmar los eventos?	why
+Dame un ejemplo	example
+un ejemplo	example
+¿Me das un ejemplo?	example
+Por ejemplo?	example
+¿Cómo sería en la práctica?	example
+Poneme un caso concreto	example
+¿Tenés un ejemplo de eso?	example
+Dame un ejemplo con un pago	example
+¿Cómo se vería eso con datos reales?	example
+Un caso de uso, porfa	example
+¿Me mostrás cómo funcionaría?	example
+Ejemplificá eso	example
+Más simple	simplify
+No entendí	simplify
+no entiendo	simplify
+¿Lo podés decir más fácil?	simplify
+Explicalo más simple	simplify
+Eso no lo entendí	simplify
+Me perdí	simplify
+¿En criollo?	simplify
+Más despacio y más simple	simplify
+No me quedó claro	simplify
+Explicámelo como si no supiera nada	simplify
+Demasiado técnico, simplificá	simplify
+¿Qué otras opciones había?	alternatives
+alternativas	alternatives
+¿Qué alternativas consideraron?	alternatives
+¿Por qué descartaron las otras opciones?	alternatives
+¿Había otra forma de hacerlo?	alternatives
+¿Qué otras opciones evaluaron?	alternatives
+¿Qué más podrían haber usado?	alternatives
+¿Consideraron otras soluciones?	alternatives
+¿Cuáles eran las alternativas?	alternatives
+¿Qué es un broker?	free_question
+¿Qué significa idempotente?	free_question
+¿Cómo se configura la retención?	free_question
+¿Quién consume esos eventos?	free_question
+¿Cuánto tarda en procesarse un evento?	free_question
+¿Esto afecta a los reembolsos?	free_question
+¿Qué pasa si el consumidor se cae?	free_question
+¿Dónde se guarda el id del evento?	free_question
+¿Qué es una dead letter queue?	free_question
+¿Cómo se monitorea esto?	free_question
+¿Esto ya está en producción?	free_question
+¿Qué versión de Kafka usan?	free_question
+¿Cómo se relaciona con la sección anterior?	free_question
+¿Qué es HMAC?	free_question
+¿Cada cuánto rotan la clave?	free_question
+¿Hay un límite de tamaño para los eventos?	free_question
+Abrí el PR de pagos	free_question
+Cambiá de proyecto	free_question
+¿Qué pasa con los eventos duplicados?	free_question
+¿Esto lo escribió el equipo de plataforma?	free_question
+ok	continue
+dale	continue
+Seguí	continue
+segui	continue
+Listo	continue
+Bueno	continue
+Perfecto	continue
+Sí	continue
+Dale, seguí	continue
+Ok, seguí	continue
+Continuá	continue
+Entendido	continue
+Seguí nomás	continue
+Ya está, seguí	continue
+Bien, continuá	continue
+Sigamos	continue
+Perfecto, adelante	continue
+Okey, dale	continue
+Repetí	repeat
+repeti	repeat
+¿Cómo?	repeat
+Otra vez	repeat
+¿Perdón?	repeat
+No te escuché	repeat
+De nuevo	repeat
+¿Podés repetir?	repeat
+Repetí lo último	repeat
+¿Qué dijiste?	repeat
+Volvé a decir eso	repeat
+Repetilo, por favor	repeat
+Volvé al anterior	navigate	previous
+anterior	navigate	previous
+El anterior	navigate	previous
+Atrás	navigate	previous
+Volvé al párrafo anterior	navigate	previous
+Siguiente	navigate	next
+el siguiente	navigate	next
+Saltá	navigate	next
+Saltealo	navigate	next
+Pasá al siguiente	navigate	next
+Saltá a seguridad	navigate	seguridad
+Andá a la sección de seguridad	navigate	seguridad
+Ir a entrega	navigate	entrega
+Llevame a la parte de riesgos	navigate	riesgos
+Volvé a la introducción	navigate	introducción
+Anotá que esto hay que charlarlo con el equipo	note
+Anotá esto	note
+Acordate de esto para el review	note
+Anotá: preguntar por la retención	note
+Tomá nota de que falta el rollback	note
+Guardá una nota acá	note
+Marcá esto para revisarlo después	note
+Anotá que no me cierra el límite	note
+Pará	pause
+para	pause
+Esperá	pause
+espera	pause
+Pausa	pause
+Un momento	pause
+Frená un segundo	pause
+Esperá un toque	pause
+Pausá, ya vuelvo	pause
+Pará un segundo	pause
+ajá	noise
+aha	noise
+mhm	noise
+mmm	noise
+eh	noise
+este	noise
+Claro	noise
+Ya	noise
+A ver	noise
+Sí, ahora voy, ma	noise
+¡Ya bajo!	noise
+Ponelo en la mesa	noise
+Tengo una reunión a las tres	noise
+Hola, ¿cómo andás?	noise
+Che, ¿viste el partido?	noise
