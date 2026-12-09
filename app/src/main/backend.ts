@@ -1,6 +1,13 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
-import { createInterface } from "node:readline";
-import { nextStatus, parseBackendLine, pingLine, type LifecycleEvent, type Status } from "./protocol";
+import {
+  encodeJson,
+  FrameDecoder,
+  KIND_JSON,
+  nextStatus,
+  parseMessage,
+  type LifecycleEvent,
+  type Status,
+} from "./protocol";
 
 const PING_TIMEOUT_MS = 2000;
 
@@ -40,14 +47,27 @@ export class Backend {
     });
     child.stderr.on("data", (chunk: Buffer) => process.stderr.write(chunk));
 
-    createInterface({ input: child.stdout }).on("line", (line) => {
-      const message = parseBackendLine(line);
-      if (message === null) return;
-      if (message.type === "pong") {
-        this.pending.get(message.id)?.resolve();
+    const decoder = new FrameDecoder();
+    child.stdout.on("data", (chunk: Buffer) => {
+      let frames;
+      try {
+        frames = decoder.push(chunk);
+      } catch (err) {
+        // A corrupt stream can't be resynchronized: stop the backend.
+        this.apply({ kind: "protocol-error", error: err instanceof Error ? err.message : String(err) });
+        this.stop();
         return;
       }
-      this.apply({ kind: "message", message });
+      for (const frame of frames) {
+        if (frame.kind !== KIND_JSON) continue; // the backend sends no audio yet
+        const message = parseMessage(frame.payload);
+        if (message === null) continue;
+        if (message.type === "pong") {
+          this.pending.get(message.id)?.resolve();
+          continue;
+        }
+        this.apply({ kind: "message", message });
+      }
     });
   }
 
@@ -76,7 +96,7 @@ export class Backend {
           reject(err);
         },
       });
-      child.stdin.write(pingLine(id));
+      child.stdin.write(encodeJson({ type: "ping", id }));
     });
   }
 
