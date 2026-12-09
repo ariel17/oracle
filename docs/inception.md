@@ -182,7 +182,7 @@ flowchart LR
   end
   LLM(["LLM API"])
   GH(["GitHub API"])
-  Electron <-- "localhost WebSocket<br/>PCM + events" --> ORQ
+  Electron <-- "stdin/stdout frames<br/>PCM + events" --> ORQ
   ORQ --> STT & INT & EXP & TTS
   INT & EXP & PRE --> LLM
   GH --> PRE --> DB
@@ -202,7 +202,7 @@ flowchart LR
 
 ### 7.3 Backend details
 
-- Electron starts the Go binary on launch; they talk over a localhost WebSocket with a token generated per launch.
+- Electron starts the Go binary on launch; they talk over the child process's stdin/stdout with length-prefixed frames, with no listening port ([decision 0003](decisions/0003-stdio-ipc.md), [`docs/ipc.md`](ipc.md)).
 - The microphone is processed in Chromium. Only 16 kHz PCM audio reaches the backend, and only while there is voice. TTS comes back in chunks with word timestamps.
 - Every in-flight generation (LLM or TTS) runs with its own `context.Context`; barge-in cancels it.
 - Hexagonal architecture: the orchestrator at the core, with ports for STT, TTS, LLM, spec source and storage, and one adapter per implementation (whisper.cpp, LLM provider, GitHub, local file, SQLite). Fakes for tests.
@@ -317,7 +317,7 @@ A second step turns it into text for the ear: sentences under 20 words, no lists
 | NFR-05 | False interruptions from noise or echo | < 1 per 30 min | |
 
 - **NFR-06 Privacy:** spec, index and sessions on local disk, with the option to delete them. Only the text the LLM needs goes to the cloud, with a provider that doesn't train on the data. Audio is not stored.
-- **NFR-07 Security:** read-only GitHub access; token in the OS keychain; local WebSocket with a per-launch token.
+- **NFR-07 Security:** read-only GitHub access; token in the OS keychain; IPC over the child process's pipes, with no listening port.
 - **NFR-08 Platform:** the MVP targets macOS and Linux (see [`docs/decisions/0001-mvp-os.md`](decisions/0001-mvp-os.md)); Windows comes in phase 2.
 
 ## 12. Risks
