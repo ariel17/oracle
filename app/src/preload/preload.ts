@@ -1,0 +1,14 @@
+import { contextBridge, ipcRenderer } from "electron";
+
+// The only surface the renderer gets. It never reaches Node, GitHub, or the LLM directly.
+const api: OracleApi = {
+  onBackendStatus(listener) {
+    ipcRenderer.on("backend:status", (_event, status: BackendStatus) => listener(status));
+    void ipcRenderer.invoke("backend:get-status").then((status: BackendStatus) => listener(status));
+  },
+  ping() {
+    return ipcRenderer.invoke("backend:ping") as Promise<number>;
+  },
+};
+
+contextBridge.exposeInMainWorld("oracle", api);

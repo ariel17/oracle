@@ -25,20 +25,39 @@ Oracle is a desktop app that walks through a spec from a GitHub PR by voice, par
 | Persistence | SQLite + on-disk vector index |
 | IPC | Localhost WebSocket with a per-launch token |
 
-## Planned layout
+## Layout
 
 ```
-app/        Electron: main, preload, and renderer (UI + audio)
-backend/    Go
-  cmd/      backend binary
+app/                 Electron (TypeScript)
+  src/main/          main process: window, backend lifecycle, IPC handlers
+  src/preload/       the only API the renderer gets (window.oracle)
+  src/renderer/      UI (plain script, no Node access)
+  src/shared/        types shared by main, preload and renderer
+  e2e/               Playwright end-to-end tests
+backend/             Go
+  cmd/oracle-backend/  backend binary
   internal/
-    core/      domain and orchestrator (state machine, cursor, depth stack)
-    ports/     interfaces: STT, TTS, LLM, SpecSource, Store
-    adapters/  whispercpp, llm, github, localfile, sqlite, tts
-docs/       inception and decisions
+    core/            domain and orchestrator (state machine, cursor, depth stack)
+    ports/           interfaces: STT, TTS, LLM, SpecSource, Store
+    adapters/        one package per implementation (stdioipc today; whispercpp, llm, github, localfile, sqlite, tts to come)
+docs/                inception and decisions
 ```
 
-Once the scaffolding exists, update this section and add the build, test, and lint commands.
+Until #6 lands, Electron and the backend talk over stdin/stdout (`adapters/stdioipc`); the backend exits when its stdin closes.
+
+## Commands
+
+Requires Go (version in `backend/go.mod`) and Node 22.
+
+| Command | What it does |
+| --- | --- |
+| `make deps` | Install app dependencies (`npm ci`) |
+| `make build` | Build the backend binary into `backend/bin/` and the app into `app/dist/` |
+| `make dev` | Build and open the app |
+| `make lint` | `gofmt`, `go vet`, ESLint, and type checks |
+| `make test` | Unit tests: Go with `-race`, and Vitest |
+| `make test-integration` | Go integration tests (`integration` build tag) |
+| `make test-e2e` | Playwright end-to-end tests against the built app (uses `xvfb-run` on Linux without a display) |
 
 ## Architecture rules
 
@@ -109,8 +128,8 @@ Covers the flows in the inception (§4.2): project → PR → spec → walkthrou
 
 - A bug fix starts with a failing test that reproduces it.
 - Never skip, disable, or loosen a test to get green; fix the cause or open an issue and say so in the PR.
-- CI runs unit and integration tests on every PR, and end-to-end tests on PRs that touch `app/` or a user-facing flow, plus nightly on `main`.
-- Once the scaffolding exists, the commands are `make test`, `make test-integration`, and `make test-e2e` (update this line if they change).
+- CI (`.github/workflows/ci.yml`) runs lint, unit, integration, and end-to-end tests on every PR, on macOS and Linux, plus on every push to `main` and nightly. All of them are required checks: a PR merges only when every one is green.
+- Don't add path filters to required jobs: a skipped required check blocks the merge.
 
 ## Security and privacy
 
