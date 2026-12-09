@@ -32,6 +32,9 @@ jobs:
           cache-dependency-path: app/package-lock.json
       - run: make deps
       - run: make lint
+      - run: make coverage
+      - run: make staticcheck
+      - run: make vulncheck
 
   unit:
     name: unit (${{ matrix.os }})

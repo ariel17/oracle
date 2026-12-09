@@ -57,7 +57,10 @@ Requires Go (version in `backend/go.mod`) and Node 22.
 | `make deps` | Install app dependencies (`npm ci`) |
 | `make build` | Build the backend binary into `backend/bin/` and the app into `app/dist/` |
 | `make dev` | Build and open the app |
-| `make lint` | `gofmt`, `go vet`, ESLint, and type checks |
+| `make lint` | `gofmt`, `go vet`, ESLint, type checks, and `go mod tidy` drift |
+| `make coverage` | Fails if `internal/core` drops below 80% line coverage |
+| `make staticcheck` | `staticcheck` on the backend (bugs `go vet` misses) |
+| `make vulncheck` | `govulncheck`: known vulnerabilities reachable from the backend's code |
 | `make test` | Unit tests: Go with `-race`, and Vitest |
 | `make test-integration` | Go integration tests (`integration` build tag) |
 | `make test-e2e` | Playwright end-to-end tests against the built app (uses `xvfb-run` on Linux without a display) |
@@ -132,6 +135,7 @@ Covers the flows in the inception (§4.2): project → PR → spec → walkthrou
 
 - A bug fix starts with a failing test that reproduces it.
 - Never skip, disable, or loosen a test to get green; fix the cause or open an issue and say so in the PR.
+- The `lint` job also runs `make coverage`, `make staticcheck`, and `make vulncheck`, so they're part of the required `lint` check.
 - CI (`.github/workflows/ci.yml`) runs lint, unit, integration, and end-to-end tests on every PR, on macOS and Linux, plus on every push to `main` and nightly. All of them are required checks: a PR merges only when every one is green.
 - Don't add path filters to required jobs: a skipped required check blocks the merge.
 
