@@ -294,10 +294,10 @@ func TestInterruptionGoesToListeningFromEveryWalkthroughState(t *testing.T) {
 			h := start(t, Config{Mode: tt.mode}, &speaker{block: true}, &explainer{})
 			h.waitState(tt.state, "s1")
 			h.waitSpeaking(1)
-			h.voice(domain.Cursor{SegmentID: "s1", Sentence: 1, Word: 2})
+			h.voice(domain.Cursor{SegmentID: "s1", Sentence: 1, Word: 5})
 			s := h.waitState(StateListening, "s1")
-			if s.Cursor.Sentence != 1 || s.Cursor.Word != 2 {
-				t.Fatalf("cursor = %+v, want sentence 1 word 2", s.Cursor)
+			if s.Cursor.Sentence != 1 {
+				t.Fatalf("cursor = %+v, want sentence 1", s.Cursor)
 			}
 		})
 	}
@@ -378,7 +378,8 @@ func TestDepthStack(t *testing.T) {
 	h := start(t, Config{MaxDepth: 2}, &speaker{block: true}, &explainer{})
 	h.waitState(StateExplaining, "s1")
 	h.waitSpeaking(1)
-	anchor := domain.Cursor{SegmentID: "s1", Sentence: 1}
+	anchor := domain.Cursor{SegmentID: "s1", Sentence: 1, Word: 5}
+	wantAnchor := domain.Cursor{SegmentID: "s1", Sentence: 1}
 
 	ask := func(kind IntentKind, wantDepth int) {
 		t.Helper()
@@ -400,7 +401,7 @@ func TestDepthStack(t *testing.T) {
 
 	reqs := h.ex.requests()
 	last := reqs[len(reqs)-1]
-	if last.Kind != RequestExample || last.Anchor != anchor || last.Level != 2 || last.Question != "q" {
+	if last.Kind != RequestExample || last.Anchor != wantAnchor || last.AnchorText != "explain s1 L0 second." || last.Level != 2 || last.Question != "q" {
 		t.Fatalf("last request = %+v", last)
 	}
 
@@ -411,7 +412,7 @@ func TestDepthStack(t *testing.T) {
 	h.intent(Intent{Kind: IntentContinue})
 	h.waitState(StateExplaining, "s1")
 	h.waitSpeaking(n + 1)
-	h.voice(domain.Cursor{SegmentID: "s1", Sentence: 2})
+	h.voice(domain.Cursor{SegmentID: "s1", Sentence: 2, Word: 5})
 	h.waitState(StateListening, "")
 	h.intent(Intent{Kind: IntentWhy})
 	if s := h.waitState(StateAnswering, ""); s.Depth != 1 {

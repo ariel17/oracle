@@ -71,12 +71,13 @@ const (
 
 // ExplainRequest asks for spoken text about a segment.
 type ExplainRequest struct {
-	Kind     RequestKind
-	Segment  domain.Segment
-	Mode     domain.ReadingMode
-	Level    int           // depth level, 0 for the walkthrough explanation
-	Anchor   domain.Cursor // sentence the question is about (zero for RequestExplain)
-	Question string
+	Kind       RequestKind
+	Segment    domain.Segment
+	Mode       domain.ReadingMode
+	Level      int           // depth level, 0 for the walkthrough explanation
+	Anchor     domain.Cursor // sentence the question is about (zero for RequestExplain)
+	AnchorText string        // that sentence's text, as it was spoken
+	Question   string
 }
 
 // Explainer produces the sentences to speak for a request. The explanation
@@ -129,16 +130,18 @@ type Orchestrator struct {
 	segs   []domain.Segment
 
 	// Loop-owned state.
-	state     State
-	cursor    domain.Cursor
-	segIndex  int
-	stack     []domain.Cursor
-	resume    resumePoint
-	job       *job
-	jobSeq    int
-	loopCtx   context.Context
-	jobs      sync.WaitGroup
-	lastSpeak []string
+	state      State
+	cursor     domain.Cursor
+	segIndex   int
+	stack      []domain.Cursor
+	resume     resumePoint
+	job        *job
+	jobSeq     int
+	loopCtx    context.Context
+	jobs       sync.WaitGroup
+	lastSpeak  []string // sentences of the item being spoken
+	lastFrom   int      // index in lastSpeak where the current playback started
+	anchorText string   // text of the sentence the cursor points at
 }
 
 // resumePoint is where the walkthrough continues after an interruption.
@@ -284,7 +287,7 @@ func (o *Orchestrator) handle(in input) {
 			if !r.answer {
 				o.lastSpeak = r.sentences
 			}
-			o.speakJob(r.sentences, r.from)
+			o.speakJob(r.sentences, r.from, !r.answer)
 		}
 	case voiceInput:
 		o.onVoice(in.pos)
@@ -314,13 +317,19 @@ func (o *Orchestrator) onJobDone(err error) {
 func (o *Orchestrator) onVoice(pos domain.Cursor) {
 	switch o.state {
 	case StateReading, StateExplaining:
-		o.resume = resumePoint{state: o.state, segIndex: o.segIndex, sentence: pos.Sentence, sentences: o.lastSpeak}
-		o.cursor = domain.Cursor{SegmentID: o.segs[o.segIndex].ID, Sentence: pos.Sentence, Word: pos.Word}
+		// Positions from the app are relative to what this playback started
+		// with; make them absolute within the item.
+		cut := pos.Sentence + o.lastFrom
+		o.resume = resumePoint{state: o.state, segIndex: o.segIndex, sentence: cut, sentences: o.lastSpeak}
+		at := cutAnchor(domain.Cursor{Sentence: cut, Word: pos.Word})
+		o.cursor = domain.Cursor{SegmentID: o.segs[o.segIndex].ID, Sentence: at}
+		o.anchorText = sentenceAt(o.lastSpeak, at)
 	case StateWindow:
 		seg := o.segs[o.segIndex]
-		last := max(len(sentencesOf(seg))-1, 0)
+		last := max(len(o.lastSpeak)-1, 0)
 		o.resume = resumePoint{state: StateWindow, segIndex: o.segIndex}
 		o.cursor = domain.Cursor{SegmentID: seg.ID, Sentence: last}
+		o.anchorText = sentenceAt(o.lastSpeak, last)
 	case StateAnswering, StatePaused:
 		// Keep the walkthrough resume point; the anchor stays the same.
 	default:
@@ -512,7 +521,8 @@ func (o *Orchestrator) findSection(name string) (int, bool) {
 // ---------------------------------------------------------------- answers
 
 func (o *Orchestrator) answer(kind RequestKind, in Intent, deepen bool) {
-	anchor := o.cursor
+	a := conceptAnchor(in.Text, anchor{cursor: o.cursor, text: o.anchorText}, o.segs, o.segIndex)
+	anchor := a.cursor
 	switch {
 	case deepen && len(o.stack) > 0 && o.stack[len(o.stack)-1] == anchor:
 		if len(o.stack) < o.cfg.MaxDepth {
@@ -524,12 +534,13 @@ func (o *Orchestrator) answer(kind RequestKind, in Intent, deepen bool) {
 		o.stack = []domain.Cursor{anchor}
 	}
 	req := ExplainRequest{
-		Kind:     kind,
-		Segment:  o.segs[o.segIndex],
-		Mode:     o.cfg.Mode,
-		Level:    len(o.stack),
-		Anchor:   anchor,
-		Question: in.Text,
+		Kind:       kind,
+		Segment:    o.segs[o.segIndex],
+		Mode:       o.cfg.Mode,
+		Level:      len(o.stack),
+		Anchor:     anchor,
+		AnchorText: a.text,
+		Question:   in.Text,
 	}
 	o.transition(StateAnswering, string(kind))
 	o.speak(nil, 0, &req)
@@ -544,7 +555,7 @@ func (o *Orchestrator) answer(kind RequestKind, in Intent, deepen bool) {
 func (o *Orchestrator) speak(sentences []string, from int, req *ExplainRequest) {
 	if req == nil {
 		o.lastSpeak = sentences
-		o.speakJob(sentences, from)
+		o.speakJob(sentences, from, true)
 		return
 	}
 	explainer, r := o.deps.Explainer, *req
@@ -557,10 +568,18 @@ func (o *Orchestrator) speak(sentences []string, from int, req *ExplainRequest) 
 	})
 }
 
-func (o *Orchestrator) speakJob(sentences []string, from int) {
+// speakJob plays sentences[from:]. item says whether these are the current
+// walkthrough item's sentences (not an answer), whose playback offset is
+// needed to turn the app's positions into absolute ones.
+func (o *Orchestrator) speakJob(sentences []string, from int, item bool) {
 	toSay := sentences
 	if from > 0 && from < len(toSay) {
 		toSay = toSay[from:]
+	} else {
+		from = 0
+	}
+	if item {
+		o.lastFrom = from
 	}
 	speaker := o.deps.Speaker
 	o.startJob(func(ctx context.Context) input {
@@ -625,6 +644,13 @@ func (o *Orchestrator) emit(kind domain.EventKind, detail string) {
 		Anchor:    o.cursor,
 	}
 	o.deps.Observer(Snapshot{State: o.state, Cursor: o.cursor, Depth: len(o.stack)}, ev)
+}
+
+func sentenceAt(s []string, i int) string {
+	if i >= 0 && i < len(s) {
+		return s[i]
+	}
+	return ""
 }
 
 func sentencesOf(s domain.Segment) []string {
