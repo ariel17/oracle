@@ -29,6 +29,7 @@ Toward [v0.1.0 — MVP](https://github.com/ariel17/oracle/milestone/1).
 
 ### Fixed
 
+- CI runs on `main` are no longer cancelled by the next merge; only superseded pull-request runs are (#59).
 - staticcheck SA4006 in orchestrator navigation (#55).
 
 ### Documentation
