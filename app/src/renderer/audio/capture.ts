@@ -2,7 +2,7 @@
 // 16 kHz mono PCM to the backend only while the user is speaking. Audio is
 // never written to disk; frames go straight to the backend over IPC.
 
-import { Downsampler, floatToInt16, Framer, TARGET_RATE } from "./dsp.js";
+import { Downsampler, floatToInt16, Framer, rmsDb, TARGET_RATE } from "./dsp.js";
 import { EnergyDetector, FRAME_MS, VoiceGate, type GateEvent } from "./vad.js";
 
 export interface CaptureSink {
@@ -10,6 +10,8 @@ export interface CaptureSink {
   onset(): void;
   offset(): void;
   audio(seq: number, pcm: Int16Array): void;
+  /** Input level and noise floor in dBFS, about every 100 ms, for the level meter. */
+  level?(db: number, floorDb: number): void;
 }
 
 export interface Capture {
@@ -59,9 +61,16 @@ export async function startCapture(sink: CaptureSink): Promise<Capture> {
   const gate = new VoiceGate();
   const emit = makeEmitter(sink);
 
+  let peak = -Infinity;
+  let frames = 0;
   node.port.onmessage = (e: MessageEvent<{ samples: Float32Array }>) => {
     for (const frame of framer.push(floatToInt16(down.push(e.data.samples)))) {
       emit(gate.push(frame, detector.isSpeech(frame)));
+      peak = Math.max(peak, rmsDb(frame));
+      if (++frames % 5 === 0) {
+        sink.level?.(peak, detector.noiseFloorDb);
+        peak = -Infinity;
+      }
     }
   };
   source.connect(node);

@@ -41,6 +41,7 @@ const micStatus = document.querySelector<HTMLElement>('[data-testid="mic-status"
 const voiceEl = document.querySelector<HTMLElement>('[data-testid="voice-indicator"]')!;
 const utterancesEl = document.querySelector<HTMLElement>('[data-testid="utterances"]')!;
 const framesEl = document.querySelector<HTMLElement>('[data-testid="frames-sent"]')!;
+const levelEl = document.querySelector<HTMLElement>('[data-testid="mic-level"]')!;
 let capture: Capture | undefined;
 let utterances = 0;
 let frames = 0;
@@ -73,6 +74,15 @@ micButton.addEventListener("click", () => {
     audio(seq, pcm) {
       window.oracle.sendAudio(seq, pcm);
       framesEl.textContent = String(++frames);
+    },
+    level(db, floorDb) {
+      const peak = Number.isFinite(db) ? db : -100;
+      levelEl.dataset.peakDb = peak.toFixed(1);
+      levelEl.dataset.floorDb = floorDb.toFixed(1);
+      // Track the loudest level seen, for diagnosing capture problems.
+      const max = Number(levelEl.dataset.maxDb ?? -100);
+      if (peak > max) levelEl.dataset.maxDb = peak.toFixed(1);
+      levelEl.textContent = `${peak.toFixed(0)} dBFS`;
     },
   })
     .then((c) => {

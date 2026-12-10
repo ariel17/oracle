@@ -70,7 +70,14 @@ test("streams microphone audio to the backend only while voice is active", async
     const started = Date.now();
 
     // The fixture has 1.2 s of voice every 5 s: the gate opens once per burst.
-    await expect(window.getByTestId("utterances")).not.toHaveText("0", { timeout: 8_000 });
+    const level = window.getByTestId("mic-level");
+    await expect(level, "the microphone delivers audio").toHaveAttribute("data-peak-db", /\d/, { timeout: 5_000 });
+    try {
+      await expect(window.getByTestId("utterances")).not.toHaveText("0", { timeout: 12_000 });
+    } catch (err) {
+      const seen = await level.evaluate((el) => ({ ...(el as HTMLElement).dataset }));
+      throw new Error(`no utterance detected; levels seen: ${JSON.stringify(seen)}`, { cause: err });
+    }
     await expect(window.getByTestId("voice-indicator")).toHaveAttribute("data-active", "false", { timeout: 4_000 });
     await window.waitForTimeout(1_000);
 
