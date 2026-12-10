@@ -1,0 +1,39 @@
+# Changelog
+
+All notable changes to Oracle are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+Each version is a GitHub milestone (see [`ROADMAP.md`](ROADMAP.md)). Work lands under **Unreleased** with the version it belongs to; when the milestone closes, that section becomes the release, the commit is tagged `vX.Y.Z`, and a GitHub release is published with the same notes.
+
+## [Unreleased]
+
+Toward [v0.1.0 — MVP](https://github.com/ariel17/oracle/milestone/1).
+
+### Added
+
+- Explanation engine: structured explanations with every reason's origin verified in code (a `spec` or `pr` citation that doesn't resolve becomes `inference`), spoken as short sentences that say where each reason comes from, depth levels 0–2, and a per-(segment, level, mode) cache (#17, #57).
+- Intent detector: a local fast path for common short utterances and a small model with schema-constrained output for the rest, falling back to a free question (#24, #54).
+- Questions are anchored to the sentence that was playing, or to the concept they name (#53).
+- Spec preprocessing: summary, glossary, claims, and reference graph, batched in parallel and cached by content hash (#15, #56).
+- Markdown segmentation into sections, segments, and sentences (#14, #48).
+- Local Markdown files as a spec source (#13, #52).
+- LLM adapter for the Anthropic Messages API: streaming, structured output, prompt caching, retries with backoff (#51).
+- Framed IPC over the backend's stdin/stdout (#6, #50).
+- Session orchestrator: state machine, cursor, and depth stack for the walkthrough (#46).
+- Domain model, ports, and in-memory fakes for every port (#7, #45).
+- Electron app and Go backend scaffold, with CI on macOS and Linux (#5, #43).
+- CI quality gates: coverage of `internal/core` ≥ 80%, staticcheck, govulncheck, and `go mod tidy` drift (#47).
+
+### Changed
+
+- Electron and the backend talk over the child process's pipes instead of a localhost WebSocket; NFR-07 updated (decision 0003, #50).
+
+### Fixed
+
+- staticcheck SA4006 in orchestrator navigation (#55).
+
+### Documentation
+
+- Inception (scope and requirements), CLAUDE.md, versioned roadmap, and testing strategy (#1, #2, #41, #42).
+- Decisions: macOS and Linux for the MVP (0001, #44); Claude as the LLM with no embeddings and Whisper `small` (0002, #49).
+
+[Unreleased]: https://github.com/ariel17/oracle/commits/main
