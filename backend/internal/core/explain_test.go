@@ -65,7 +65,7 @@ func TestVerifyOrigins(t *testing.T) {
 		{"unknown origin", modelReason{"algo", "author", "s1"}, domain.OriginInference, ""},
 		{"inference keeps no ref", modelReason{"quizá", "inference", "s1"}, domain.OriginInference, ""},
 	}
-	e := NewExplanationEngine(fakes.NewLLM(), nil, engineDoc(), "")
+	e := NewExplanationEngine(fakes.NewLLM(), nil, nil, engineDoc(), "")
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			exp := e.verify(explainReq(RequestWhy, 1), modelExplanation{Claim: "c", Reasons: []modelReason{tt.in}, Confidence: "high"})
@@ -84,7 +84,7 @@ func TestVerifyOrigins(t *testing.T) {
 }
 
 func TestVerifyNormalizesConfidenceAndLevel(t *testing.T) {
-	e := NewExplanationEngine(fakes.NewLLM(), nil, engineDoc(), "")
+	e := NewExplanationEngine(fakes.NewLLM(), nil, nil, engineDoc(), "")
 	req := explainReq(RequestWhy, 7)
 	exp := e.verify(req, modelExplanation{Claim: " c ", Confidence: "certain", Reasons: []modelReason{{Text: "  ", Origin: "spec", Ref: "s1"}}})
 	if exp.Confidence != domain.ConfidenceLow {
@@ -134,7 +134,7 @@ func TestExplainSpeaksOriginAndUngroundedFirst(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			llm := fakes.NewLLM()
 			llm.QueueStructured(modelJSON(t, tt.model))
-			e := NewExplanationEngine(llm, fakes.NewStore(), engineDoc(), "")
+			e := NewExplanationEngine(llm, fakes.NewStore(), nil, engineDoc(), "")
 			got, err := e.Explain(context.Background(), explainReq(RequestExplain, 0))
 			if err != nil {
 				t.Fatal(err)
@@ -161,7 +161,7 @@ func TestExplainCachesWalkthroughExplanations(t *testing.T) {
 	llm := fakes.NewLLM()
 	llm.QueueStructured(modelJSON(t, modelExplanation{Claim: "Se reintenta.", Confidence: "high"}))
 	store := fakes.NewStore()
-	e := NewExplanationEngine(llm, store, engineDoc(), "")
+	e := NewExplanationEngine(llm, store, nil, engineDoc(), "")
 	req := explainReq(RequestExplain, 0)
 
 	first, err := e.Explain(context.Background(), req)
@@ -196,7 +196,7 @@ func TestExplainDoesNotCacheInterruptions(t *testing.T) {
 		modelJSON(t, modelExplanation{Claim: "A.", Confidence: "high"}),
 		modelJSON(t, modelExplanation{Claim: "B.", Confidence: "high"}),
 	)
-	e := NewExplanationEngine(llm, fakes.NewStore(), engineDoc(), "")
+	e := NewExplanationEngine(llm, fakes.NewStore(), nil, engineDoc(), "")
 	req := explainReq(RequestQuestion, 1)
 	req.Question = "¿cuántas veces?"
 	for range 2 {
@@ -240,7 +240,7 @@ func TestExplainByKind(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			llm := fakes.NewLLM()
 			llm.QueueStructured(modelJSON(t, model))
-			e := NewExplanationEngine(llm, nil, engineDoc(), "")
+			e := NewExplanationEngine(llm, nil, nil, engineDoc(), "")
 			got, err := e.Explain(context.Background(), tt.req)
 			if err != nil {
 				t.Fatal(err)
@@ -264,7 +264,7 @@ func TestExplainSkimSaysOnlyTheClaim(t *testing.T) {
 	llm := fakes.NewLLM()
 	llm.QueueStructured(modelJSON(t, modelExplanation{Claim: "Reintenta cinco veces.", Confidence: "high",
 		Reasons: []modelReason{{Text: "x", Origin: "spec", Ref: "s1"}}}))
-	e := NewExplanationEngine(llm, nil, engineDoc(), "")
+	e := NewExplanationEngine(llm, nil, nil, engineDoc(), "")
 	req := explainReq(RequestExplain, 0)
 	req.Mode = domain.ModeSkim
 	got, err := e.Explain(context.Background(), req)
@@ -282,7 +282,7 @@ func TestExplainRequestCarriesContext(t *testing.T) {
 		modelJSON(t, modelExplanation{Claim: "Primera afirmación.", Confidence: "high"}),
 		modelJSON(t, modelExplanation{Claim: "Segunda.", Confidence: "high"}),
 	)
-	e := NewExplanationEngine(llm, nil, engineDoc(), "model-x")
+	e := NewExplanationEngine(llm, nil, nil, engineDoc(), "model-x")
 	if _, err := e.Explain(context.Background(), explainReq(RequestExplain, 0)); err != nil {
 		t.Fatal(err)
 	}
@@ -323,13 +323,13 @@ func TestExplainErrors(t *testing.T) {
 
 	llm := fakes.NewLLM()
 	llm.Err = errors.New("boom")
-	if _, err := NewExplanationEngine(llm, nil, engineDoc(), "").Explain(ctx, explainReq(RequestExplain, 0)); err == nil {
+	if _, err := NewExplanationEngine(llm, nil, nil, engineDoc(), "").Explain(ctx, explainReq(RequestExplain, 0)); err == nil {
 		t.Error("llm error not returned")
 	}
 
 	llm = fakes.NewLLM()
 	llm.QueueStructured([]byte("not json"))
-	if _, err := NewExplanationEngine(llm, nil, engineDoc(), "").Explain(ctx, explainReq(RequestExplain, 0)); err == nil {
+	if _, err := NewExplanationEngine(llm, nil, nil, engineDoc(), "").Explain(ctx, explainReq(RequestExplain, 0)); err == nil {
 		t.Error("bad json not reported")
 	}
 
@@ -337,7 +337,7 @@ func TestExplainErrors(t *testing.T) {
 	llm.QueueStructured(modelJSON(t, modelExplanation{Claim: "c", Confidence: "high"}))
 	req := explainReq(RequestExplain, 0)
 	req.Segment.ID = ""
-	if _, err := NewExplanationEngine(llm, nil, engineDoc(), "").Explain(ctx, req); err == nil {
+	if _, err := NewExplanationEngine(llm, nil, nil, engineDoc(), "").Explain(ctx, req); err == nil {
 		t.Error("invalid explanation not reported")
 	}
 
@@ -345,7 +345,7 @@ func TestExplainErrors(t *testing.T) {
 	cancel()
 	llm = fakes.NewLLM()
 	llm.QueueStructured(modelJSON(t, modelExplanation{Claim: "c", Confidence: "high"}))
-	if _, err := NewExplanationEngine(llm, fakes.NewStore(), engineDoc(), "").Explain(ctxDone, explainReq(RequestExplain, 0)); !errors.Is(err, context.Canceled) {
+	if _, err := NewExplanationEngine(llm, fakes.NewStore(), nil, engineDoc(), "").Explain(ctxDone, explainReq(RequestExplain, 0)); !errors.Is(err, context.Canceled) {
 		t.Errorf("cancelled: err = %v", err)
 	}
 }
@@ -418,7 +418,7 @@ func TestLevelZeroFitsSpeechBudget(t *testing.T) {
 	}
 	llm := fakes.NewLLM()
 	llm.QueueStructured(modelJSON(t, model))
-	got, err := NewExplanationEngine(llm, nil, engineDoc(), "").Explain(context.Background(), explainReq(RequestExplain, 0))
+	got, err := NewExplanationEngine(llm, nil, nil, engineDoc(), "").Explain(context.Background(), explainReq(RequestExplain, 0))
 	if err != nil {
 		t.Fatal(err)
 	}

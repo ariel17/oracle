@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"unicode"
@@ -37,10 +38,11 @@ type DocContext struct {
 // faithfulness rules (inception §9.5) are enforced here, in code, not left
 // to the model.
 type ExplanationEngine struct {
-	llm   ports.LLM
-	store ports.Store
-	doc   DocContext
-	model string
+	llm     ports.LLM
+	store   ports.Store
+	metrics ports.Metrics
+	doc     DocContext
+	model   string
 
 	specText string
 	byID     map[string]domain.Segment
@@ -52,8 +54,11 @@ type ExplanationEngine struct {
 var _ Explainer = (*ExplanationEngine)(nil)
 
 // NewExplanationEngine returns an engine for one document. store caches
-// walkthrough explanations; model "" means ExplainModel.
-func NewExplanationEngine(llm ports.LLM, store ports.Store, doc DocContext, model string) *ExplanationEngine {
+// walkthrough explanations; metrics may be nil; model "" means ExplainModel.
+func NewExplanationEngine(llm ports.LLM, store ports.Store, metrics ports.Metrics, doc DocContext, model string) *ExplanationEngine {
+	if metrics == nil {
+		metrics = ports.NoopMetrics{}
+	}
 	if model == "" {
 		model = ExplainModel
 	}
@@ -62,17 +67,29 @@ func NewExplanationEngine(llm ports.LLM, store ports.Store, doc DocContext, mode
 		byID[s.ID] = s
 	}
 	return &ExplanationEngine{
-		llm: llm, store: store, doc: doc, model: model,
+		llm: llm, store: store, metrics: metrics, doc: doc, model: model,
 		specText: renderSpecContext(doc), byID: byID,
 	}
 }
 
 // Explain implements Explainer.
 func (e *ExplanationEngine) Explain(ctx context.Context, req ExplainRequest) ([]string, error) {
+	out, err := e.explain(ctx, req)
+	if err != nil && !errors.Is(err, context.Canceled) {
+		e.metrics.Add(ctx, ports.MetricErrors, 1, ports.WithError(err, ports.A("component", "explain"))...)
+	}
+	return out, err
+}
+
+func (e *ExplanationEngine) explain(ctx context.Context, req ExplainRequest) ([]string, error) {
 	key := ports.ExplanationKey{SegmentID: req.Segment.ID, Level: req.Level, Mode: req.Mode}
 	cacheable := req.Kind == RequestExplain
 	if cacheable && e.store != nil {
-		if cached, err := e.store.GetExplanation(ctx, key); err == nil {
+		cached, err := e.store.GetExplanation(ctx, key)
+		if err == nil || errors.Is(err, ports.ErrNotFound) {
+			e.metrics.Add(ctx, ports.MetricExplainCache, 1, ports.A("cache.hit", strconv.FormatBool(err == nil)))
+		}
+		if err == nil {
 			e.remember(cached.Claim)
 			return splitSpoken(cached.Spoken), nil
 		} else if !errors.Is(err, ports.ErrNotFound) {

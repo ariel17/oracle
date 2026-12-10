@@ -119,6 +119,7 @@ type Deps struct {
 	Explainer Explainer
 	Clock     ports.Clock
 	Observer  Observer
+	Metrics   ports.Metrics // nil: no metrics
 }
 
 // Orchestrator drives one walkthrough session. All state lives in the
@@ -170,6 +171,8 @@ type explained struct {
 	from      int
 	answer    bool
 	err       error
+	kind      RequestKind
+	started   time.Time
 }
 
 // tagged wraps a job result with the id of the job that produced it.
@@ -207,6 +210,9 @@ func NewOrchestrator(cfg Config, deps Deps) *Orchestrator {
 				segs = append(segs, s)
 			}
 		}
+	}
+	if deps.Metrics == nil {
+		deps.Metrics = ports.NoopMetrics{}
 	}
 	return &Orchestrator{cfg: cfg, deps: deps, segs: segs, inputs: make(chan input), state: StateIdle}
 }
@@ -280,6 +286,9 @@ func (o *Orchestrator) handle(in input) {
 		case jobDone:
 			o.onJobDone(r.err)
 		case explained:
+			o.deps.Metrics.Record(o.loopCtx, ports.MetricExplainWait,
+				o.deps.Clock.Now().Sub(r.started).Seconds(),
+				ports.WithError(r.err, ports.A("request.kind", string(r.kind)))...)
 			if r.err != nil {
 				o.onJobDone(r.err)
 				return
@@ -298,6 +307,7 @@ func (o *Orchestrator) handle(in input) {
 
 func (o *Orchestrator) onJobDone(err error) {
 	if err != nil && !errors.Is(err, context.Canceled) {
+		o.deps.Metrics.Add(o.loopCtx, ports.MetricErrors, 1, ports.WithError(err, ports.A("component", "orchestrator"))...)
 		o.emit(domain.EventTransition, "job failed: "+err.Error())
 		o.enterWindow()
 		return
@@ -336,12 +346,17 @@ func (o *Orchestrator) onVoice(pos domain.Cursor) {
 		return
 	}
 	o.stopJob()
+	o.deps.Metrics.Add(o.loopCtx, ports.MetricInterruptions, 1, ports.A("state", string(o.state)))
 	o.emit(domain.EventInterruption, string(o.state))
 	o.transition(StateListening, "voice detected")
 }
 
 func (o *Orchestrator) onIntent(in Intent) {
 	o.emit(domain.EventIntent, string(in.Kind))
+	o.deps.Metrics.Add(o.loopCtx, ports.MetricIntents, 1, ports.A("intent.kind", string(in.Kind)))
+	if in.Kind == IntentNoise && o.state == StateListening {
+		o.deps.Metrics.Add(o.loopCtx, ports.MetricFalseBargeIn, 1) // NFR-05
+	}
 
 	// UI commands can arrive in any state; voice intents arrive in Listening.
 	switch in.Kind {
@@ -559,12 +574,13 @@ func (o *Orchestrator) speak(sentences []string, from int, req *ExplainRequest) 
 		return
 	}
 	explainer, r := o.deps.Explainer, *req
+	started := o.deps.Clock.Now()
 	o.startJob(func(ctx context.Context) input {
 		out, err := explainer.Explain(ctx, r)
 		if err != nil {
 			err = fmt.Errorf("explain: %w", err)
 		}
-		return explained{sentences: out, from: from, answer: r.Kind != RequestExplain, err: err}
+		return explained{sentences: out, from: from, answer: r.Kind != RequestExplain, err: err, kind: r.Kind, started: started}
 	})
 }
 
