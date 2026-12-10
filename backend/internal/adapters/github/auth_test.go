@@ -285,8 +285,9 @@ func TestSession(t *testing.T) {
 func TestErrAttrAndHost(t *testing.T) {
 	for err, want := range map[error]string{
 		ErrUnauthorized:                "unauthorized",
-		&APIError{Status: 403}:         "rate_limited_or_forbidden",
-		&APIError{Status: 404}:         "not_found",
+		&APIError{Status: 403}:         "forbidden",
+		&RateLimitError{}:              "rate_limited",
+		ports.ErrNotFound:              "not_found",
 		&APIError{Status: 500}:         "http",
 		context.DeadlineExceeded:       "deadline_exceeded",
 		errors.New("connection reset"): "error",

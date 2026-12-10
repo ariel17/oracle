@@ -1,0 +1,90 @@
+{
+ "data": {
+  "viewer": {
+   "login": "octo-reader"
+  },
+  "repository": {
+   "pullRequests": {
+    "pageInfo": {
+     "hasNextPage": true,
+     "endCursor": "Y3Vyc29yOjI="
+    },
+    "nodes": [
+     {
+      "number": 42,
+      "title": "Webhooks retry policy",
+      "updatedAt": "2026-12-08T10:00:00Z",
+      "isDraft": false,
+      "author": {
+       "login": "alice"
+      },
+      "labels": {
+       "nodes": [
+        {
+         "name": "spec"
+        }
+       ]
+      },
+      "reviewRequests": {
+       "nodes": [
+        {
+         "requestedReviewer": {
+          "login": "octo-reader"
+         }
+        }
+       ]
+      },
+      "files": {
+       "pageInfo": {
+        "hasNextPage": false
+       },
+       "nodes": [
+        {
+         "path": "docs/webhooks.md",
+         "additions": 30,
+         "deletions": 4
+        },
+        {
+         "path": "cmd/main.go",
+         "additions": 10,
+         "deletions": 2
+        }
+       ]
+      }
+     },
+     {
+      "number": 41,
+      "title": "Bump deps",
+      "updatedAt": "2026-12-09T09:00:00Z",
+      "isDraft": false,
+      "author": {
+       "login": "dependabot"
+      },
+      "labels": {
+       "nodes": [
+        {
+         "name": "deps"
+        }
+       ]
+      },
+      "reviewRequests": {
+       "nodes": []
+      },
+      "files": {
+       "pageInfo": {
+        "hasNextPage": false
+       },
+       "nodes": [
+        {
+         "path": "go.mod",
+         "additions": 1,
+         "deletions": 1
+        }
+       ]
+      }
+     }
+    ]
+   }
+  }
+ }
+}
