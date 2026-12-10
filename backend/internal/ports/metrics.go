@@ -79,6 +79,7 @@ const (
 	MetricSTTDuration       = "oracle.stt.duration"              // (#21)
 	MetricTTSFirstAudio     = "oracle.tts.first_audio.duration"  // (TTS adapter)
 	MetricSpeechConversions = "oracle.speech.conversions"
+	MetricChangeSummaries   = "oracle.change.summaries"
 	MetricErrors            = "oracle.errors" //
 )
 
@@ -103,6 +104,7 @@ func Instruments() []Instrument {
 		{MetricSTTDuration, Histogram, "s", "Speech-to-text duration per utterance.", []string{"error.type"}},
 		{MetricTTSFirstAudio, Histogram, "s", "Text-to-speech request to first audio chunk.", []string{"error.type"}},
 		{MetricSpeechConversions, Counter, "{conversion}", "Text rewritten for speech: acronyms, URLs, paths, symbols (FR-10).", []string{"conversion.kind"}},
+		{MetricChangeSummaries, Counter, "{summary}", "Changes-only mode: how a modified segment's change was summarized (local, model, none).", []string{"summary.source"}},
 		{MetricErrors, Counter, "{error}", "Errors by component.", []string{"component", "error.type"}},
 	}
 }

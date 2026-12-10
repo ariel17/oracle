@@ -30,6 +30,9 @@ type DocContext struct {
 	// PRComments maps comment ids to their text; a "pr" reason must cite one
 	// of them. Empty until review comments are loaded (#19, phase 2).
 	PRComments map[string]string
+	// Previous maps a modified segment's id to its text in the base
+	// revision, for changes-only mode (FR-14).
+	Previous map[string]string
 }
 
 // ExplanationEngine implements Explainer (#17): it asks the model for a
@@ -107,6 +110,9 @@ func (e *ExplanationEngine) explain(ctx context.Context, req ExplainRequest) ([]
 	}
 	exp := e.verify(req, out)
 	sentences := e.speak(req, exp, out.Examples)
+	if prev, ok := e.changedFrom(req); ok {
+		sentences = append(e.speakChange(ctx, prev, req.Segment.Text, out.Change), sentences...)
+	}
 	exp.Spoken = strings.Join(sentences, "\n")
 	if err := exp.Validate(); err != nil {
 		return nil, fmt.Errorf("explain: %w", err)
@@ -119,6 +125,31 @@ func (e *ExplanationEngine) explain(ctx context.Context, req ExplainRequest) ([]
 	}
 	e.remember(exp.Claim)
 	return sentences, nil
+}
+
+// changedFrom returns the base text of a modified segment when the walkthrough
+// is in changes-only mode, where the change is said before the explanation.
+func (e *ExplanationEngine) changedFrom(req ExplainRequest) (string, bool) {
+	if req.Kind != RequestExplain || req.Mode != domain.ModeChangesOnly || req.Segment.Change != domain.ChangeModified {
+		return "", false
+	}
+	prev, ok := e.doc.Previous[req.Segment.ID]
+	return prev, ok
+}
+
+// speakChange says what changed: locally for a small edit, otherwise the
+// model's summary.
+func (e *ExplanationEngine) speakChange(ctx context.Context, before, after, model string) []string {
+	if s, ok := ChangeSummary(before, after); ok {
+		e.metrics.Add(ctx, ports.MetricChangeSummaries, 1, ports.A("summary.source", "local"))
+		return []string{s}
+	}
+	if model = clean(model); model != "" {
+		e.metrics.Add(ctx, ports.MetricChangeSummaries, 1, ports.A("summary.source", "model"))
+		return shortSentences(model)
+	}
+	e.metrics.Add(ctx, ports.MetricChangeSummaries, 1, ports.A("summary.source", "none"))
+	return []string{"Este párrafo cambió."}
 }
 
 func (e *ExplanationEngine) remember(claim string) {
@@ -147,6 +178,7 @@ type modelExplanation struct {
 	Assumptions  []string      `json:"assumptions"`
 	Alternatives []string      `json:"alternatives"`
 	Examples     []string      `json:"examples"`
+	Change       string        `json:"change"`
 	Confidence   string        `json:"confidence"`
 }
 
@@ -160,6 +192,9 @@ func (e *ExplanationEngine) request(req ExplainRequest) ports.LLMRequest {
 	}
 	if req.Question != "" {
 		fmt.Fprintf(&b, "The listener said: %q\n", req.Question)
+	}
+	if prev, ok := e.changedFrom(req); ok {
+		fmt.Fprintf(&b, "This segment changed in the PR. Its previous text was: %q\nIn change, say in one short sentence what changed; leave it empty if nothing meaningful did.\n", prev)
 	}
 	if n := e.neighbors(seg.ID); n != "" {
 		fmt.Fprintf(&b, "Related segments (from the reference graph): %s\n", n)
@@ -497,8 +532,9 @@ var explanationSchema = []byte(`{
     "assumptions": {"type": "array", "items": {"type": "string"}},
     "alternatives": {"type": "array", "items": {"type": "string"}},
     "examples": {"type": "array", "items": {"type": "string"}},
+    "change": {"type": "string"},
     "confidence": {"type": "string", "enum": ["low", "medium", "high"]}
   },
-  "required": ["claim", "reasons", "assumptions", "alternatives", "examples", "confidence"],
+  "required": ["claim", "reasons", "assumptions", "alternatives", "examples", "change", "confidence"],
   "additionalProperties": false
 }`)
