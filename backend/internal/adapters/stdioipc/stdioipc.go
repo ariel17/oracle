@@ -13,6 +13,7 @@ import (
 	"sync"
 
 	"github.com/ariel17/oracle/backend/internal/core"
+	"github.com/ariel17/oracle/backend/internal/ports"
 )
 
 // Message types.
@@ -49,11 +50,16 @@ type Server struct {
 	w       io.Writer
 	stats   AudioStats
 	lastSeq map[uint32]uint32
+	metrics ports.Metrics
 }
 
 // NewServer returns a server that writes frames to w.
-func NewServer(w io.Writer, status core.Status) *Server {
-	return &Server{w: w, status: status, lastSeq: map[uint32]uint32{}}
+// metrics may be nil.
+func NewServer(w io.Writer, status core.Status, metrics ports.Metrics) *Server {
+	if metrics == nil {
+		metrics = ports.NoopMetrics{}
+	}
+	return &Server{w: w, status: status, lastSeq: map[uint32]uint32{}, metrics: metrics}
 }
 
 // Send writes a JSON message. Safe for concurrent use.
@@ -101,12 +107,21 @@ func (s *Server) Handle(f Frame) (Message, bool) {
 func (s *Server) recordAudio(a AudioFrame) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if last, ok := s.lastSeq[a.Stream]; ok && a.Seq > last+1 {
-		s.stats.Gaps += uint64(a.Seq - last - 1)
+	last, seen := s.lastSeq[a.Stream]
+	if !seen {
+		s.metrics.Add(context.Background(), ports.MetricAudioUtterances, 1)
+	}
+	if seen && a.Seq > last+1 {
+		gaps := uint64(a.Seq - last - 1)
+		s.stats.Gaps += gaps
+		s.metrics.Add(context.Background(), ports.MetricAudioGaps, int64(gaps))
 	}
 	s.lastSeq[a.Stream] = a.Seq
 	s.stats.Frames++
 	s.stats.Samples += uint64(len(a.PCM) / 2)
+	if a.SampleRate > 0 {
+		s.metrics.Record(context.Background(), ports.MetricAudioFrame, float64(len(a.PCM)/2)/float64(a.SampleRate))
+	}
 }
 
 // Serve announces readiness, then answers frames read from r until r ends
@@ -114,8 +129,8 @@ func (s *Server) recordAudio(a AudioFrame) {
 //
 // The reading goroutine ends when r is exhausted. If ctx is cancelled first,
 // Serve returns and the process is expected to exit, which closes r.
-func Serve(ctx context.Context, r io.Reader, w io.Writer, status core.Status) error {
-	s := NewServer(w, status)
+func Serve(ctx context.Context, r io.Reader, w io.Writer, status core.Status, metrics ports.Metrics) error {
+	s := NewServer(w, status, metrics)
 	if err := s.Send(Message{Type: TypeReady, Version: status.Version, Protocol: ProtocolVersion}); err != nil {
 		return err
 	}

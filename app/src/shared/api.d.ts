@@ -7,9 +7,20 @@ interface BackendStatus {
   error?: string;
 }
 
+interface AudioStats {
+  frames: number;
+  samples: number;
+  gaps: number;
+}
+
 interface OracleApi {
   onBackendStatus(listener: (status: BackendStatus) => void): void;
   ping(): Promise<number>;
+  /** Voice started: a new utterance stream begins. */
+  voiceOnset(): void;
+  /** One 16 kHz mono PCM frame of the current utterance. */
+  sendAudio(seq: number, pcm: Int16Array): void;
+  audioStats(): Promise<AudioStats>;
 }
 
 interface Window {

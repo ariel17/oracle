@@ -9,6 +9,15 @@ const api: OracleApi = {
   ping() {
     return ipcRenderer.invoke("backend:ping") as Promise<number>;
   },
+  voiceOnset() {
+    ipcRenderer.send("audio:onset");
+  },
+  sendAudio(seq, pcm) {
+    ipcRenderer.send("audio:frame", seq, new Uint8Array(pcm.buffer, pcm.byteOffset, pcm.byteLength));
+  },
+  audioStats() {
+    return ipcRenderer.invoke("audio:stats") as Promise<AudioStats>;
+  },
 };
 
 contextBridge.exposeInMainWorld("oracle", api);
