@@ -68,7 +68,7 @@ func TestExplainSaysWhatChangedFirst(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if len(got) == 0 || got[0] != tt.wantFirst {
+			if len(got) == 0 || got[0].Text != tt.wantFirst {
 				t.Fatalf("first sentence %q, want %q (all: %q)", got, tt.wantFirst, got)
 			}
 			user := llm.Requests()[0].Messages[2].Content

@@ -28,7 +28,8 @@ type speaker struct {
 	active int
 }
 
-func (s *speaker) Speak(ctx context.Context, sentences []string) error {
+func (s *speaker) Speak(ctx context.Context, spoken []Spoken) error {
+	sentences := Texts(spoken)
 	s.mu.Lock()
 	s.calls = append(s.calls, slices.Clone(sentences))
 	s.active++
@@ -68,7 +69,7 @@ type explainer struct {
 	reqs []ExplainRequest
 }
 
-func (e *explainer) Explain(ctx context.Context, req ExplainRequest) ([]string, error) {
+func (e *explainer) Explain(ctx context.Context, req ExplainRequest) ([]Spoken, error) {
 	e.mu.Lock()
 	e.reqs = append(e.reqs, req)
 	e.mu.Unlock()
@@ -79,7 +80,7 @@ func (e *explainer) Explain(ctx context.Context, req ExplainRequest) ([]string, 
 		return nil, e.err
 	}
 	head := fmt.Sprintf("%s %s L%d", req.Kind, req.Segment.ID, req.Level)
-	return []string{head + ".", head + " second.", head + " third."}, nil
+	return FromSpec([]string{head + ".", head + " second.", head + " third."}), nil
 }
 
 func (e *explainer) requests() []ExplainRequest {

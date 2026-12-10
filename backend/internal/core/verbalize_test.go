@@ -121,7 +121,7 @@ func TestVerbalizingSpeakerKeepsSentenceCount(t *testing.T) {
 	sp := &speaker{}
 	vs := VerbalizingSpeaker{Speaker: sp, Verbalizer: NewVerbalizer(nil, nil)}
 	in := []string{"a -> b.", "`x`", "Tercera."}
-	if err := vs.Speak(context.Background(), in); err != nil {
+	if err := vs.Speak(context.Background(), FromSpec(in)); err != nil {
 		t.Fatal(err)
 	}
 	got := sp.last()

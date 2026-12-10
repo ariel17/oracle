@@ -139,7 +139,7 @@ func TestExplainSpeaksOriginAndUngroundedFirst(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			joined := strings.Join(got, "\n")
+			joined := strings.Join(Texts(got), "\n")
 			pos := 0
 			for _, w := range tt.want {
 				i := strings.Index(joined[pos:], w)
@@ -172,7 +172,7 @@ func TestExplainCachesWalkthroughExplanations(t *testing.T) {
 	if err != nil {
 		t.Fatalf("second call: %v", err)
 	}
-	if strings.Join(first, "|") != strings.Join(second, "|") {
+	if strings.Join(Texts(first), "|") != strings.Join(Texts(second), "|") {
 		t.Errorf("cached %q, want %q", second, first)
 	}
 	if n := len(llm.Requests()); n != 1 {
@@ -245,7 +245,7 @@ func TestExplainByKind(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			joined := strings.Join(got, "\n")
+			joined := strings.Join(Texts(got), "\n")
 			for _, w := range tt.want {
 				if !strings.Contains(joined, w) {
 					t.Errorf("missing %q in:\n%s", w, joined)
@@ -271,7 +271,7 @@ func TestExplainSkimSaysOnlyTheClaim(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got) != 1 || got[0] != "Reintenta cinco veces." {
+	if len(got) != 1 || got[0].Text != "Reintenta cinco veces." {
 		t.Errorf("got %q", got)
 	}
 }
@@ -422,8 +422,71 @@ func TestLevelZeroFitsSpeechBudget(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	words := len(strings.Fields(strings.Join(got, " ")))
+	words := len(strings.Fields(strings.Join(Texts(got), " ")))
 	if secs := float64(words) / 150 * 60; secs > 45 {
 		t.Errorf("level 0 is %d words ≈ %.0f s, over 45 s", words, secs)
+	}
+}
+
+func TestSpokenSentencesCarryOrigins(t *testing.T) {
+	model := modelExplanation{
+		Claim: "Se reintenta cinco veces.", Confidence: "low",
+		Reasons: []modelReason{
+			{Text: "Lo pide la sección", Origin: "spec", Ref: "s2"},
+			{Text: "El SLA lo exige", Origin: "pr", Ref: "c1"},
+			{Text: "Combina dos reglas", Origin: "deduction"},
+			{Text: "Lo inventé", Origin: "spec", Ref: "nope"},
+		},
+		Assumptions: []string{"El receptor es idempotente"},
+	}
+	llm := fakes.NewLLM()
+	llm.QueueStructured(modelJSON(t, model))
+	store := fakes.NewStore()
+	e := NewExplanationEngine(llm, store, nil, engineDoc(), "")
+	got, err := e.Explain(context.Background(), explainReq(RequestWhy, 1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]domain.Origin{
+		"Según la sección Seguridad":           domain.OriginSpec,
+		"En el review del PR":                  domain.OriginPR,
+		"Se deduce de otras partes":            domain.OriginDeduction,
+		"Una razón probable es que lo inventé": domain.OriginInference,
+		"Esto supone que":                      domain.OriginInference,
+		"No estoy seguro":                      "",
+		"¿Sigo?":                               "",
+	}
+	for prefix, origin := range want {
+		found := false
+		for _, s := range got {
+			if strings.HasPrefix(s.Text, prefix) {
+				found = true
+				if s.Origin != origin {
+					t.Errorf("%q: origin %q, want %q", s.Text, s.Origin, origin)
+				}
+			}
+		}
+		if !found {
+			t.Errorf("no sentence starting %q in %q", prefix, Texts(got))
+		}
+	}
+
+	// Origins survive the cache.
+	llm.QueueStructured(modelJSON(t, model))
+	first, _ := e.Explain(context.Background(), explainReq(RequestExplain, 0))
+	cached, err := e.Explain(context.Background(), explainReq(RequestExplain, 0))
+	if err != nil || len(cached) != len(first) {
+		t.Fatalf("cached = %v, %v", cached, err)
+	}
+	for i := range first {
+		if cached[i] != first[i] {
+			t.Errorf("cached[%d] = %+v, want %+v", i, cached[i], first[i])
+		}
+	}
+	if first[0].Origin != domain.OriginSpec {
+		t.Errorf("claim origin = %q", first[0].Origin)
+	}
+	if got := splitSpoken("legacy line"); got[0].Origin != domain.OriginInference {
+		t.Errorf("legacy cache line origin = %q", got[0].Origin)
 	}
 }
