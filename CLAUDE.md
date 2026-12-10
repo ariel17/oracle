@@ -20,7 +20,7 @@ Oracle is a desktop app that walks through a spec from a GitHub PR by voice, par
 | UI and audio | Electron (renderer): `getUserMedia` with echo cancellation, VAD, playback |
 | Backend | Go, child process of Electron |
 | STT | whisper.cpp via Go bindings |
-| TTS | Local engine, to be decided (must provide per-word timestamps) |
+| TTS | Piper voices through sherpa-onnx (decision 0005); one sentence per call, word positions estimated |
 | LLM | Cloud API, behind a port |
 | Persistence | SQLite + on-disk vector index |
 | IPC | Length-prefixed frames over the backend's stdin/stdout ([`docs/ipc.md`](docs/ipc.md)) |

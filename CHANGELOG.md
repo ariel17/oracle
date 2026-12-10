@@ -39,6 +39,7 @@ Toward [v0.1.0 — MVP](https://github.com/ariel17/oracle/milestone/1).
 
 ### Documentation
 
+- Decision 0005: local TTS with Piper through sherpa-onnx, `es_MX-claude-high` by default, word positions estimated per sentence; `scripts/tts-bench` measures the candidates (#22, #PR).
 - Inception (scope and requirements), CLAUDE.md, versioned roadmap, and testing strategy (#1, #2, #41, #42).
 - How to register the GitHub App for the device flow (`docs/github-auth.md`, #62).
 - NFR-09 observability added to the inception (#58).

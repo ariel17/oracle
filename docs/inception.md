@@ -158,7 +158,7 @@ Comments anchored to spec lines are mapped to segments. If they discuss a decisi
 | Shell and audio | Electron | Ships Chromium with the same echo cancellation on every OS. System webviews (Tauri, Wails) have known bugs with simultaneous mic capture and playback |
 | Backend | Go, as a child process of Electron | The orchestrator is all concurrency: several streams and constant cancellations |
 | STT | whisper.cpp via Go bindings | Local, no external service |
-| TTS | Local engine, to be decided | Must provide per-word timestamps |
+| TTS | Piper voices through sherpa-onnx, from Go ([decision 0005](decisions/0005-tts.md)) | Synthesized one sentence at a time: sentence boundaries exact, word positions estimated within each sentence |
 | LLM | Claude via the Anthropic Messages API, behind a port ([decision 0002](decisions/0002-models.md)) | Reasoning quality, structured outputs, prompt caching; provider stays swappable |
 | Pipeline | Cascaded (STT → LLM → TTS), not speech-to-speech | Exact reading, per-word anchoring, and verifying each reason's origin before speaking |
 | Persistence | SQLite + on-disk vector index | Local, no infrastructure |
@@ -196,14 +196,14 @@ flowchart LR
 | STT | Transcription at end of turn | whisper.cpp from Go |
 | Intent detector | Classify the transcription | Small LLM via API |
 | Explanation engine | Explanation JSON and conversion to spoken text | LLM via API |
-| TTS | Streaming voice with per-word timestamps | Local engine from Go |
+| TTS | Sentence-by-sentence voice with word positions | Piper via sherpa-onnx, from Go |
 | Preprocessing | Segment, extract, glossary, summary, graph | Goroutine in the backend |
 | Store | Documents, cache, sessions, events | SQLite + vector index |
 
 ### 7.3 Backend details
 
 - Electron starts the Go binary on launch; they talk over the child process's stdin/stdout with length-prefixed frames, with no listening port ([decision 0003](decisions/0003-stdio-ipc.md), [`docs/ipc.md`](ipc.md)).
-- The microphone is processed in Chromium. Only 16 kHz PCM audio reaches the backend, and only while there is voice. TTS comes back in chunks with word timestamps.
+- The microphone is processed in Chromium. Only 16 kHz PCM audio reaches the backend, and only while there is voice. TTS comes back one sentence at a time, with estimated word positions.
 - Every in-flight generation (LLM or TTS) runs with its own `context.Context`; barge-in cancels it.
 - Hexagonal architecture: the orchestrator at the core, with ports for STT, TTS, LLM, spec source and storage, and one adapter per implementation (whisper.cpp, LLM provider, GitHub, local file, SQLite). Fakes for tests.
 
@@ -335,7 +335,7 @@ A second step turns it into text for the ear: sentences under 20 words, no lists
 ## 13. Open questions
 
 - [ ] Default mode: read or explain only? Proposal: *explain only*; validate with 3 real specs.
-- [ ] Which local TTS engine? It must provide per-word timestamps.
+- [x] Which local TTS engine? Piper (`es_MX-claude-high` by default, `es_AR-daniela-high` when fast enough) through sherpa-onnx; word positions estimated per sentence ([decision 0005](decisions/0005-tts.md)).
 - [x] Which Whisper model size and which LLM provider? Claude for the LLM; Whisper `small` (multilingual, quantized) as the starting model, measured in #21 ([decision 0002](decisions/0002-models.md)).
 - [x] Which operating system does the MVP start with? macOS and Linux ([decision 0001](decisions/0001-mvp-os.md)).
 - [ ] Is a wake word needed, or is talking over the system enough?
