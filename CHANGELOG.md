@@ -10,7 +10,7 @@ Toward [v0.1.0 — MVP](https://github.com/ariel17/oracle/milestone/1).
 
 ### Added
 
-- Session screen: open a local Markdown spec and walk it with an outline (current paragraph highlighted, progress), the orchestrator state, live captions with an origin chip per sentence (spec, deduction, PR, inference), buttons and keys for pause/continue (Space), previous/next (←/→), repeat (R) and end (Esc), and a mode switch that restarts at the current paragraph. The backend runs sessions over IPC; captions are paced at speaking speed until TTS (#23). Claude is used when `ANTHROPIC_API_KEY` is set, recorded responses when `ORACLE_LLM_FIXTURES` is (#28, #PR).
+- Session screen: open a local Markdown spec and walk it with an outline (current paragraph highlighted, progress), the orchestrator state, live captions with an origin chip per sentence (spec, deduction, PR, inference), buttons and keys for pause/continue (Space), previous/next (←/→), repeat (R) and end (Esc), and a mode switch that restarts at the current paragraph. The backend runs sessions over IPC; captions are paced at speaking speed until TTS (#23). Claude is used when `ANTHROPIC_API_KEY` is set, recorded responses when `ORACLE_LLM_FIXTURES` is (#28, #67).
 - Speech playback and local barge-in: sentences scheduled back to back on the capture's `AudioContext` (so AEC hears them), the current sentence and word from estimated word marks, and an immediate cut on voice onset that drops late chunks of the cancelled generation and reports the position and latency to the backend (NFR-01 metric). Word marks are estimated per sentence from syllables over the voiced audio (`internal/speech`, decision 0005). A synthetic test voice stands in until the TTS adapter (#23, #27, #66).
 - Microphone capture: echo-cancelled input (`echoCancellation`, `noiseSuppression`, `autoGainControl`) through an AudioWorklet, resampled to 16 kHz mono, with a local voice gate (adaptive energy detector, 120 ms minimum voice, 300 ms pre-roll, 600 ms hangover). Audio goes to the backend only while voice is active, one stream per utterance, and is never written to disk. Backend metrics for utterances, audio sent, and lost frames (#20, #64).
 - GitHub PR and spec sources: open PRs per project in one GraphQL query per 50 PRs, with the spec files each touches, review requests, drafts and labels, filtered and ordered (review requested first, then newest); a PR's title, description, base and head SHAs; its changed spec files (added, modified, renamed, removed); file content at a commit, falling back to the blob API for files over 1 MB and cached by commit; rate limits reported with their reset time (#11, #12, #63).
@@ -33,7 +33,7 @@ Toward [v0.1.0 — MVP](https://github.com/ariel17/oracle/milestone/1).
 
 ### Changed
 
-- Spoken sentences carry the origin of what they state through the explainer and the speaker, and the explanation cache keeps it (#28, #PR).
+- Spoken sentences carry the origin of what they state through the explainer and the speaker, and the explanation cache keeps it (#28, #67).
 - Electron and the backend talk over the child process's pipes instead of a localhost WebSocket; NFR-07 updated (decision 0003, #50).
 
 ### Fixed
