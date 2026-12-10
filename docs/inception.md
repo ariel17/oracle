@@ -159,7 +159,7 @@ Comments anchored to spec lines are mapped to segments. If they discuss a decisi
 | Backend | Go, as a child process of Electron | The orchestrator is all concurrency: several streams and constant cancellations |
 | STT | whisper.cpp via Go bindings | Local, no external service |
 | TTS | Local engine, to be decided | Must provide per-word timestamps |
-| LLM | Cloud API, behind a port | Reasoning quality; swappable provider |
+| LLM | Claude via the Anthropic Messages API, behind a port ([decision 0002](decisions/0002-models.md)) | Reasoning quality, structured outputs, prompt caching; provider stays swappable |
 | Pipeline | Cascaded (STT → LLM → TTS), not speech-to-speech | Exact reading, per-word anchoring, and verifying each reason's origin before speaking |
 | Persistence | SQLite + on-disk vector index | Local, no infrastructure |
 
@@ -197,7 +197,7 @@ flowchart LR
 | Intent detector | Classify the transcription | Small LLM via API |
 | Explanation engine | Explanation JSON and conversion to spoken text | LLM via API |
 | TTS | Streaming voice with per-word timestamps | Local engine from Go |
-| Preprocessing | Segment, extract, glossary, summary, graph, embeddings | Goroutine in the backend |
+| Preprocessing | Segment, extract, glossary, summary, graph | Goroutine in the backend |
 | Store | Documents, cache, sessions, events | SQLite + vector index |
 
 ### 7.3 Backend details
@@ -253,11 +253,11 @@ Each "why?" on the same anchor pushes a level, up to 3. A question about somethi
 2. Extract per paragraph: claims, decisions, requirements, and defined terms.
 3. Global glossary and document summary (~300 words).
 4. Reference graph: which paragraphs justify, contradict, or depend on which.
-5. Paragraph embeddings for free questions.
+5. ~~Paragraph embeddings for free questions.~~ Deferred: for the MVP the whole spec goes into the model's context, cached with prompt caching ([decision 0002](decisions/0002-models.md)). Embeddings come back if specs outgrow the context window.
 
 ### 9.2 Context per explanation
 
-Current paragraph, section path, summary, graph neighbors, glossary entries, PR title and description, what was already explained in the session, and the user profile.
+The whole spec (cached across calls), current paragraph, section path, summary, graph neighbors, glossary entries, PR title and description, what was already explained in the session, and the user profile.
 
 ### 9.3 Structured output
 
@@ -335,7 +335,7 @@ A second step turns it into text for the ear: sentences under 20 words, no lists
 
 - [ ] Default mode: read or explain only? Proposal: *explain only*; validate with 3 real specs.
 - [ ] Which local TTS engine? It must provide per-word timestamps.
-- [ ] Which Whisper model size and which LLM provider?
+- [x] Which Whisper model size and which LLM provider? Claude for the LLM; Whisper `small` (multilingual, quantized) as the starting model, measured in #21 ([decision 0002](decisions/0002-models.md)).
 - [x] Which operating system does the MVP start with? macOS and Linux ([decision 0001](decisions/0001-mvp-os.md)).
 - [ ] Is a wake word needed, or is talking over the system enough?
 - [ ] Languages: MVP voice in Spanish; English specs explained in Spanish seems the most common case.
