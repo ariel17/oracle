@@ -10,7 +10,7 @@ Toward [v0.1.0 — MVP](https://github.com/ariel17/oracle/milestone/1).
 
 ### Added
 
-- GitHub sign-in: device flow through a read-only GitHub App, a pasted fine-grained token, or the GitHub CLI's token; tokens are validated, stored only in the OS keychain (`security` on macOS, `secret-tool` on Linux, always over stdin), redacted when printed, and a revoked token leads back to sign-in. GitHub Enterprise Server supported (#9, #PR).
+- GitHub sign-in: device flow through a read-only GitHub App, a pasted fine-grained token, or the GitHub CLI's token; tokens are validated, stored only in the OS keychain (`security` on macOS, `secret-tool` on Linux, always over stdin), redacted when printed, and a revoked token leads back to sign-in. GitHub Enterprise Server supported (#9, #62).
 - Changes-only mode: a paragraph-level diff between base and head marks each segment new, modified, or unchanged (moved paragraphs stay unchanged); a modified paragraph is announced with what changed ("Antes decía «tres»; ahora dice «cinco».") before it is explained (#19, #61).
 - Speakable output (FR-10): tables and code are described, never read; acronyms from the glossary are expanded the first time they're said in a session; URLs and file paths are reduced to their meaningful part; symbols become words or disappear. One `VerbalizingSpeaker` sits in front of every spoken sentence (#18, #60).
 - Backend metrics through a `ports.Metrics` catalog: LLM latency, tokens and retries; preprocessing time; explanation wait and cache hits; intents, interruptions and false barge-ins (NFR-05); errors by component. Attribute values are validated so no spec text can leak; OpenTelemetry export is pending the SDK (NFR-09, decision 0004, #58).
@@ -39,7 +39,7 @@ Toward [v0.1.0 — MVP](https://github.com/ariel17/oracle/milestone/1).
 ### Documentation
 
 - Inception (scope and requirements), CLAUDE.md, versioned roadmap, and testing strategy (#1, #2, #41, #42).
-- How to register the GitHub App for the device flow (`docs/github-auth.md`, #PR).
+- How to register the GitHub App for the device flow (`docs/github-auth.md`, #62).
 - NFR-09 observability added to the inception (#58).
 - Decisions: macOS and Linux for the MVP (0001, #44); Claude as the LLM with no embeddings and Whisper `small` (0002, #49); OpenTelemetry metrics with export off by default (0004, #58).
 
