@@ -1,7 +1,7 @@
 import { _electron as electron, expect, test, type ElectronApplication } from "@playwright/test";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
-import { writeVoiceBurst } from "./voice-fixture";
+import { installSyntheticMicrophone, writeVoiceBurst } from "./voice-fixture";
 
 const appDir = path.join(__dirname, "..");
 
@@ -65,6 +65,14 @@ test("streams microphone audio to the backend only while voice is active", async
   try {
     const window = await app.firstWindow();
     await expect(window.getByTestId("backend-status")).toHaveText(/^ready/);
+    if (process.platform === "darwin") {
+      // macOS CI runners have no audio input: Chromium's fake capture device
+      // delivers digital silence there whatever the constraints (measured in
+      // #64). Feed the same synthetic voice through getUserMedia from inside
+      // the page instead; capture, VAD, IPC and backend are unchanged. Linux
+      // covers the real fake-device path.
+      await window.evaluate(installSyntheticMicrophone);
+    }
     await window.getByTestId("mic").click();
     await expect(window.getByTestId("mic-status")).toHaveText("listening");
     const started = Date.now();
@@ -94,43 +102,3 @@ test("streams microphone audio to the backend only while voice is active", async
   }
 });
 
-// TEMPORARY diagnostic for macOS CI (#64): which capture settings deliver signal from the fake device.
-test("diagnostic: fake microphone level by processing setting", async () => {
-  const wav = path.join(test.info().outputDir, "voice-burst.wav");
-  mkdirSync(path.dirname(wav), { recursive: true });
-  writeVoiceBurst(wav);
-  const root = process.getuid?.() === 0 ? ["--no-sandbox"] : [];
-  const app = await electron.launch({
-    args: [...root, "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", `--use-file-for-fake-audio-capture=${wav}`, appDir],
-  });
-  try {
-    const window = await app.firstWindow();
-    for (const constraints of [
-      { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-      { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
-      { echoCancellation: true, noiseSuppression: false, autoGainControl: false },
-    ]) {
-      const result = await window.evaluate(async (c) => {
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: c });
-        const ctx = new AudioContext();
-        const an = ctx.createAnalyser();
-        ctx.createMediaStreamSource(stream).connect(an);
-        const buf = new Float32Array(an.fftSize);
-        let max = 0;
-        const end = performance.now() + 5500;
-        while (performance.now() < end) {
-          await new Promise((r) => setTimeout(r, 50));
-          an.getFloatTimeDomainData(buf);
-          for (const v of buf) max = Math.max(max, Math.abs(v));
-        }
-        const settings = stream.getAudioTracks()[0].getSettings();
-        stream.getTracks().forEach((t) => t.stop());
-        await ctx.close();
-        return { max, state: ctx.state, rate: ctx.sampleRate, settings };
-      }, constraints);
-      console.log(`diagnostic ${process.platform} ${JSON.stringify(constraints)} -> ${JSON.stringify(result)}`);
-    }
-  } finally {
-    await app.close();
-  }
-});

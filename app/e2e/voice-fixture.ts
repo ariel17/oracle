@@ -37,3 +37,34 @@ export function writeVoiceBurst(file: string): void {
   header.writeUInt32LE(pcm.length, 40);
   writeFileSync(file, Buffer.concat([header, pcm]));
 }
+
+/**
+ * Runs in the page: replaces getUserMedia with a stream that loops the same
+ * synthetic voice as writeVoiceBurst, generated in an AudioContext.
+ */
+export function installSyntheticMicrophone(): void {
+  navigator.mediaDevices.getUserMedia = async () => {
+    const ctx = new AudioContext({ sampleRate: 48000 });
+    const rate = ctx.sampleRate;
+    const buffer = ctx.createBuffer(1, 5 * rate, rate);
+    const data = buffer.getChannelData(0);
+    const start = Math.round(1.5 * rate);
+    const voice = Math.round(1.2 * rate);
+    for (let i = 0; i < voice; i++) {
+      const t = i / rate;
+      const env = 0.55 + 0.45 * Math.sin(2 * Math.PI * 4 * t);
+      const fade = Math.min(1, i / (0.02 * rate), (voice - i) / (0.02 * rate));
+      const f0 = 140 + 20 * Math.sin(2 * Math.PI * 1.5 * t);
+      let v = 0;
+      for (let k = 1; k < 8; k++) v += Math.sin(2 * Math.PI * f0 * k * t) / k;
+      data[start + i] = (0.25 * env * fade * v) / 1.5;
+    }
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    source.loop = true;
+    const dest = ctx.createMediaStreamDestination();
+    source.connect(dest);
+    source.start();
+    return dest.stream;
+  };
+}
