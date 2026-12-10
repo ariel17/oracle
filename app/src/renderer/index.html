@@ -9,6 +9,8 @@
       .status { font-weight: 600; }
       .status[data-state="ready"] { color: #1a7f37; }
       .status[data-state="error"] { color: #cf222e; }
+      .voice { display: inline-block; width: 0.8em; height: 0.8em; border-radius: 50%; background: #d0d7de; vertical-align: middle; }
+      .voice[data-active="true"] { background: #1a7f37; }
     </style>
   </head>
   <body>
@@ -18,6 +20,12 @@
       <button data-testid="ping" disabled>Ping backend</button>
       <span data-testid="ping-result"></span>
     </p>
-    <script src="renderer.js"></script>
+    <p>
+      <button data-testid="mic" disabled aria-pressed="false">Start microphone</button>
+      <span class="voice" data-testid="voice-indicator" data-active="false" title="Voice detected"></span>
+      <span data-testid="mic-status"></span>
+    </p>
+    <p>Utterances: <span data-testid="utterances">0</span> · frames sent: <span data-testid="frames-sent">0</span></p>
+    <script type="module" src="renderer.js"></script>
   </body>
 </html>

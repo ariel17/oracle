@@ -5,6 +5,8 @@ import {
   KIND_JSON,
   nextStatus,
   parseMessage,
+  encodeAudio,
+  type BackendMessage,
   type LifecycleEvent,
   type Status,
 } from "./protocol";
@@ -21,7 +23,7 @@ export class Backend {
   private status: Status = { state: "starting" };
   private stopping = false;
   private nextId = 0;
-  private pending = new Map<string, { resolve: () => void; reject: (err: Error) => void }>();
+  private pending = new Map<string, { resolve: (message: BackendMessage) => void; reject: (err: Error) => void }>();
 
   constructor(
     private readonly binaryPath: string,
@@ -62,8 +64,8 @@ export class Backend {
         if (frame.kind !== KIND_JSON) continue; // the backend sends no audio yet
         const message = parseMessage(frame.payload);
         if (message === null) continue;
-        if (message.type === "pong") {
-          this.pending.get(message.id)?.resolve();
+        if (message.type === "pong" || message.type === "audio_stats") {
+          this.pending.get(message.id)?.resolve(message);
           continue;
         }
         this.apply({ kind: "message", message });
@@ -72,23 +74,44 @@ export class Backend {
   }
 
   /** Sends a ping and resolves with the round-trip latency in milliseconds. */
-  ping(): Promise<number> {
+  async ping(): Promise<number> {
+    const started = performance.now();
+    await this.request("ping");
+    return performance.now() - started;
+  }
+
+  /** Asks the backend how much audio it has received (frames, samples, sequence gaps). */
+  async audioStats(): Promise<unknown> {
+    const reply = await this.request("audio_stats");
+    return reply.type === "audio_stats" ? reply.payload : undefined;
+  }
+
+  /**
+   * Sends one PCM frame. Audio goes straight from the renderer to the
+   * backend's stdin; it is never written to disk.
+   */
+  sendAudio(stream: number, seq: number, sampleRate: number, pcm: Buffer): void {
+    const child = this.child;
+    if (!child || this.status.state !== "ready") return; // dropped: the backend can't hear yet
+    child.stdin.write(encodeAudio(stream, seq, sampleRate, pcm));
+  }
+
+  private request(type: string): Promise<BackendMessage> {
     const child = this.child;
     if (!child || this.status.state !== "ready") {
       return Promise.reject(new Error("backend is not ready"));
     }
     const id = String(++this.nextId);
-    const started = performance.now();
-    return new Promise<number>((resolve, reject) => {
+    return new Promise<BackendMessage>((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(id);
-        reject(new Error("ping timed out"));
+        reject(new Error(`${type} timed out`));
       }, PING_TIMEOUT_MS);
       this.pending.set(id, {
-        resolve: () => {
+        resolve: (message) => {
           clearTimeout(timer);
           this.pending.delete(id);
-          resolve(performance.now() - started);
+          resolve(message);
         },
         reject: (err) => {
           clearTimeout(timer);
@@ -96,7 +119,7 @@ export class Backend {
           reject(err);
         },
       });
-      child.stdin.write(encodeJson({ type: "ping", id }));
+      child.stdin.write(encodeJson({ type, id }));
     });
   }
 

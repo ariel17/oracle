@@ -21,7 +21,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	if err := stdioipc.Serve(ctx, os.Stdin, os.Stdout, core.NewStatus(version)); err != nil {
+	if err := stdioipc.Serve(ctx, os.Stdin, os.Stdout, core.NewStatus(version), nil); err != nil {
 		fmt.Fprintf(os.Stderr, "oracle-backend: %v\n", err)
 		os.Exit(1)
 	}

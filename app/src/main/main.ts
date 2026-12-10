@@ -37,6 +37,17 @@ function createWindow(): void {
 
 ipcMain.handle("backend:get-status", () => backend.getStatus());
 ipcMain.handle("backend:ping", () => backend.ping());
+ipcMain.handle("audio:stats", () => backend.audioStats());
+
+// Microphone audio (#20): one stream per utterance, 16 kHz mono PCM frames.
+let audioStream = 0;
+ipcMain.on("audio:onset", () => {
+  audioStream++;
+});
+ipcMain.on("audio:frame", (_event, seq: number, pcm: Uint8Array) => {
+  if (!Number.isInteger(seq) || !(pcm instanceof Uint8Array) || pcm.byteLength % 2 !== 0) return;
+  backend.sendAudio(audioStream, seq, 16000, Buffer.from(pcm.buffer, pcm.byteOffset, pcm.byteLength));
+});
 
 app.whenReady().then(() => {
   backend.start();

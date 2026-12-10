@@ -10,6 +10,7 @@ Toward [v0.1.0 — MVP](https://github.com/ariel17/oracle/milestone/1).
 
 ### Added
 
+- Microphone capture: echo-cancelled input (`echoCancellation`, `noiseSuppression`, `autoGainControl`) through an AudioWorklet, resampled to 16 kHz mono, with a local voice gate (adaptive energy detector, 120 ms minimum voice, 300 ms pre-roll, 600 ms hangover). Audio goes to the backend only while voice is active, one stream per utterance, and is never written to disk. Backend metrics for utterances, audio sent, and lost frames (#20, #PR).
 - GitHub sign-in: device flow through a read-only GitHub App, a pasted fine-grained token, or the GitHub CLI's token; tokens are validated, stored only in the OS keychain (`security` on macOS, `secret-tool` on Linux, always over stdin), redacted when printed, and a revoked token leads back to sign-in. GitHub Enterprise Server supported (#9, #62).
 - Changes-only mode: a paragraph-level diff between base and head marks each segment new, modified, or unchanged (moved paragraphs stay unchanged); a modified paragraph is announced with what changed ("Antes decía «tres»; ahora dice «cinco».") before it is explained (#19, #61).
 - Speakable output (FR-10): tables and code are described, never read; acronyms from the glossary are expanded the first time they're said in a session; URLs and file paths are reduced to their meaningful part; symbols become words or disappear. One `VerbalizingSpeaker` sits in front of every spoken sentence (#18, #60).

@@ -1,5 +1,7 @@
 import { _electron as electron, expect, test, type ElectronApplication } from "@playwright/test";
+import { mkdirSync } from "node:fs";
 import path from "node:path";
+import { writeVoiceBurst } from "./voice-fixture";
 
 const appDir = path.join(__dirname, "..");
 
@@ -44,4 +46,43 @@ test("shows an error when the backend can't start", async () => {
   await expect(window.getByTestId("ping")).toBeDisabled();
 
   await app.close();
+});
+
+test("streams microphone audio to the backend only while voice is active", async () => {
+  const wav = path.join(test.info().outputDir, "voice-burst.wav");
+  mkdirSync(path.dirname(wav), { recursive: true });
+  writeVoiceBurst(wav);
+  const root = process.getuid?.() === 0 ? ["--no-sandbox"] : [];
+  const app = await electron.launch({
+    args: [
+      ...root,
+      "--use-fake-ui-for-media-stream",
+      "--use-fake-device-for-media-stream",
+      `--use-file-for-fake-audio-capture=${wav}`,
+      appDir,
+    ],
+  });
+  try {
+    const window = await app.firstWindow();
+    await expect(window.getByTestId("backend-status")).toHaveText(/^ready/);
+    await window.getByTestId("mic").click();
+    await expect(window.getByTestId("mic-status")).toHaveText("listening");
+    const started = Date.now();
+
+    // The fixture has 1.2 s of voice every 5 s: the gate opens once per burst.
+    await expect(window.getByTestId("utterances")).not.toHaveText("0", { timeout: 8_000 });
+    await expect(window.getByTestId("voice-indicator")).toHaveAttribute("data-active", "false", { timeout: 4_000 });
+    await window.waitForTimeout(1_000);
+
+    const stats = await window.evaluate(() => window.oracle.audioStats());
+    const elapsed = (Date.now() - started) / 1000;
+    expect(stats.frames).toBeGreaterThan(0);
+    expect(stats.gaps).toBe(0);
+    // Silence is never sent: what arrived is the bursts plus pre-roll and
+    // hangover, far less than everything the microphone captured.
+    expect(stats.samples / 16000).toBeLessThan(elapsed * 0.7);
+    console.log(`audio: ${stats.frames} frames, ${(stats.samples / 16000).toFixed(2)} s sent of ${elapsed.toFixed(2)} s captured`);
+  } finally {
+    await app.close();
+  }
 });

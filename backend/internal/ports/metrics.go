@@ -82,6 +82,9 @@ const (
 	MetricChangeSummaries   = "oracle.change.summaries"
 	MetricGitHubAuth        = "oracle.github.auth"
 	MetricGitHubRequest     = "oracle.github.request.duration"
+	MetricAudioUtterances   = "oracle.audio.utterances"
+	MetricAudioFrame        = "oracle.audio.frame.duration"
+	MetricAudioGaps         = "oracle.audio.gaps"
 	MetricErrors            = "oracle.errors" //
 )
 
@@ -109,6 +112,9 @@ func Instruments() []Instrument {
 		{MetricChangeSummaries, Counter, "{summary}", "Changes-only mode: how a modified segment's change was summarized (local, model, none).", []string{"summary.source"}},
 		{MetricGitHubAuth, Counter, "{attempt}", "GitHub sign-in and token checks, by method and result.", []string{"auth.method", "auth.result"}},
 		{MetricGitHubRequest, Histogram, "s", "GitHub API request duration.", []string{"github.operation", "error.type"}},
+		{MetricAudioUtterances, Counter, "{utterance}", "Voice utterances streamed by the app (one per VAD onset).", nil},
+		{MetricAudioFrame, Histogram, "s", "Duration of each PCM frame received; the sum is the audio sent while voice was active.", nil},
+		{MetricAudioGaps, Counter, "{frame}", "Audio frames lost between the app and the backend (sequence gaps).", nil},
 		{MetricErrors, Counter, "{error}", "Errors by component.", []string{"component", "error.type"}},
 	}
 }

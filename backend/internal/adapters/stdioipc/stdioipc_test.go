@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/ariel17/oracle/backend/internal/core"
+	"github.com/ariel17/oracle/backend/internal/ports"
+	"github.com/ariel17/oracle/backend/internal/ports/fakes"
 )
 
 func jsonFrame(t *testing.T, v any) Frame {
@@ -84,7 +86,7 @@ func TestDecodeAudio(t *testing.T) {
 }
 
 func TestHandle(t *testing.T) {
-	s := NewServer(io.Discard, core.NewStatus("test"))
+	s := NewServer(io.Discard, core.NewStatus("test"), nil)
 	tests := []struct {
 		name  string
 		in    Frame
@@ -108,7 +110,16 @@ func TestHandle(t *testing.T) {
 }
 
 func TestAudioStatsCountsGaps(t *testing.T) {
-	s := NewServer(io.Discard, core.NewStatus("test"))
+	m := fakes.NewMetrics()
+	s := NewServer(io.Discard, core.NewStatus("test"), m)
+	defer func() {
+		if m.Sum(ports.MetricAudioUtterances) != 2 || m.Sum(ports.MetricAudioGaps) != 2 || len(m.Points(ports.MetricAudioFrame)) != 6 {
+			t.Errorf("metrics: utterances %v, gaps %v, frames %d", m.Sum(ports.MetricAudioUtterances), m.Sum(ports.MetricAudioGaps), len(m.Points(ports.MetricAudioFrame)))
+		}
+		if v := m.Violations(); len(v) > 0 {
+			t.Error(v)
+		}
+	}()
 	send := func(stream, seq uint32) {
 		s.Handle(Frame{Kind: KindAudio, Payload: EncodeAudio(AudioFrame{Stream: stream, Seq: seq, SampleRate: 16000, PCM: make([]byte, 640)})})
 	}
@@ -133,7 +144,7 @@ func TestServeAnswersUntilEOF(t *testing.T) {
 	_ = WriteFrame(&in, jsonFrame(t, Message{Type: TypePing, ID: "b"}))
 	var out bytes.Buffer
 
-	if err := Serve(context.Background(), &in, &out, core.NewStatus("test")); err != nil {
+	if err := Serve(context.Background(), &in, &out, core.NewStatus("test"), nil); err != nil {
 		t.Fatalf("Serve: %v", err)
 	}
 
@@ -160,7 +171,7 @@ func TestServeAnswersUntilEOF(t *testing.T) {
 
 func TestServeStopsOnCorruptStream(t *testing.T) {
 	in := bytes.NewReader([]byte{KindJSON, 0, 0, 0, 9, 'x'})
-	if err := Serve(context.Background(), in, io.Discard, core.NewStatus("t")); err == nil {
+	if err := Serve(context.Background(), in, io.Discard, core.NewStatus("t"), nil); err == nil {
 		t.Fatal("a stream cut mid-frame should be an error")
 	}
 }
@@ -170,7 +181,7 @@ func TestServeReturnsOnCancel(t *testing.T) {
 	defer pw.Close()
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- Serve(ctx, pr, io.Discard, core.NewStatus("test")) }()
+	go func() { done <- Serve(ctx, pr, io.Discard, core.NewStatus("test"), nil) }()
 
 	cancel()
 	select {

@@ -1,5 +1,7 @@
-// Scaffold screen: shows the backend status and lets you ping it.
-// The project picker (#10) replaces this view.
+// Scaffold screen: shows the backend status, lets you ping it, and tries
+// the microphone path (#20). The project picker (#10) replaces this view.
+
+import { startCapture, type Capture } from "./audio/capture.js";
 
 function describe(status: BackendStatus): string {
   switch (status.state) {
@@ -31,5 +33,55 @@ pingButton.addEventListener("click", () => {
     })
     .catch((err: unknown) => {
       pingResult.textContent = `ping failed: ${err instanceof Error ? err.message : String(err)}`;
+    });
+});
+
+const micButton = document.querySelector<HTMLButtonElement>('[data-testid="mic"]')!;
+const micStatus = document.querySelector<HTMLElement>('[data-testid="mic-status"]')!;
+const voiceEl = document.querySelector<HTMLElement>('[data-testid="voice-indicator"]')!;
+const utterancesEl = document.querySelector<HTMLElement>('[data-testid="utterances"]')!;
+const framesEl = document.querySelector<HTMLElement>('[data-testid="frames-sent"]')!;
+let capture: Capture | undefined;
+let utterances = 0;
+let frames = 0;
+
+window.oracle.onBackendStatus((status) => {
+  micButton.disabled = status.state !== "ready";
+});
+
+micButton.addEventListener("click", () => {
+  if (capture) {
+    const c = capture;
+    capture = undefined;
+    void c.stop();
+    micButton.textContent = "Start microphone";
+    micButton.setAttribute("aria-pressed", "false");
+    micStatus.textContent = "";
+    voiceEl.dataset.active = "false";
+    return;
+  }
+  micStatus.textContent = "starting…";
+  startCapture({
+    onset() {
+      voiceEl.dataset.active = "true";
+      utterancesEl.textContent = String(++utterances);
+      window.oracle.voiceOnset();
+    },
+    offset() {
+      voiceEl.dataset.active = "false";
+    },
+    audio(seq, pcm) {
+      window.oracle.sendAudio(seq, pcm);
+      framesEl.textContent = String(++frames);
+    },
+  })
+    .then((c) => {
+      capture = c;
+      micButton.textContent = "Stop microphone";
+      micButton.setAttribute("aria-pressed", "true");
+      micStatus.textContent = "listening";
+    })
+    .catch((err: unknown) => {
+      micStatus.textContent = `microphone unavailable: ${err instanceof Error ? err.message : String(err)}`;
     });
 });
