@@ -64,7 +64,13 @@ export type BackendMessage =
   | { type: "ready"; version: string; protocol: number }
   | { type: "pong"; id: string }
   | { type: "audio_stats"; id: string; payload: unknown }
-  | { type: "error"; id?: string; error: string };
+  | { type: "error"; id?: string; error: string }
+  | { type: "ok"; id: string }
+  | { type: SessionEventType; payload: unknown };
+
+/** Session messages the backend pushes; forwarded to the renderer as-is (#28). */
+export const SESSION_EVENTS = ["session_outline", "session_state", "caption", "session_ended"] as const;
+export type SessionEventType = (typeof SESSION_EVENTS)[number];
 
 export type Status = BackendStatus;
 
@@ -90,7 +96,12 @@ export function parseMessage(payload: Buffer | string): BackendMessage | null {
       return { type: "audio_stats", id: id ?? "", payload: m.payload };
     case "error":
       return { type: "error", id, error: typeof m.error === "string" ? m.error : "unknown error" };
+    case "ok":
+      return { type: "ok", id: id ?? "" };
     default:
+      if ((SESSION_EVENTS as readonly unknown[]).includes(m.type)) {
+        return { type: m.type as SessionEventType, payload: m.payload };
+      }
       return null;
   }
 }

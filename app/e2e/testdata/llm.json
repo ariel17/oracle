@@ -1,0 +1,15 @@
+{
+  "rules": [],
+  "default": {
+    "claim": "El párrafo fija cómo se entregan los eventos.",
+    "reasons": [
+      {"text": "Así lo establece la sección de entrega", "origin": "spec", "ref": "not-a-real-segment"},
+      {"text": "Combinado con la deduplicación, nada se procesa dos veces", "origin": "deduction", "ref": ""}
+    ],
+    "assumptions": [],
+    "alternatives": [],
+    "examples": [],
+    "change": "",
+    "confidence": "high"
+  }
+}

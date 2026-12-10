@@ -131,3 +131,63 @@ test("cuts speech locally on voice onset and reports where (barge-in, NFR-01)", 
     await app.close();
   }
 });
+
+test("walks a spec on the session screen with captions, origins and keyboard controls", async () => {
+  const root = process.getuid?.() === 0 ? ["--no-sandbox"] : [];
+  const app = await electron.launch({
+    args: [...root, appDir],
+    env: {
+      ...process.env,
+      ORACLE_E2E_OPEN_FILE: path.join(__dirname, "testdata", "webhooks.md"),
+      ORACLE_LLM_FIXTURES: path.join(__dirname, "testdata", "llm.json"),
+      ORACLE_CAPTION_WPM: "60", // one word per second: captions stay while keys are pressed
+    } as Record<string, string>,
+  });
+  try {
+    const window = await app.firstWindow();
+    await expect(window.getByTestId("backend-status")).toHaveText(/^ready/);
+    await window.getByTestId("open-spec").click();
+
+    await expect(window.getByTestId("spec-title")).toHaveText("Webhooks");
+    await expect(window.getByTestId("outline").locator("li")).toHaveCount(3);
+    const state = window.getByTestId("session-state");
+    const progress = window.getByTestId("progress");
+    await expect(state).toHaveText("Explaining");
+    await expect(progress).toHaveText("1 / 3");
+    await expect(window.locator('[data-testid="outline"] li[aria-current="step"]')).toContainText("reintentan");
+
+    // Captions show what is said and where each part comes from; the
+    // fabricated spec citation in the fixture is shown as inference.
+    const captions = window.getByTestId("captions");
+    await expect(captions.locator('.origin[data-origin="spec"]').first()).toBeVisible();
+    await expect(captions).toContainText("El párrafo fija cómo se entregan los eventos.");
+
+    await window.keyboard.press("Space");
+    await expect(state).toHaveText("Paused");
+    await window.keyboard.press("Space");
+    await expect(state).toHaveText("Explaining");
+
+    await window.keyboard.press("ArrowRight");
+    await expect(progress).toHaveText("2 / 3");
+    await expect(window.locator('[data-testid="outline"] li[aria-current="step"]')).toContainText("deduplicar");
+    await window.keyboard.press("ArrowLeft");
+    await expect(progress).toHaveText("1 / 3");
+    await window.keyboard.press("r");
+    await expect(state).toHaveText("Explaining");
+    await expect(progress).toHaveText("1 / 3");
+
+    await expect(captions.locator('.origin[data-origin="inference"]').first()).toBeVisible({ timeout: 15_000 });
+    await expect(captions.locator('.origin[data-origin="deduction"]').first()).toBeVisible({ timeout: 15_000 });
+
+    // Mode switch restarts at the current paragraph.
+    await window.getByTestId("mode").selectOption("skim");
+    await expect(state).toHaveText(/Explaining|Next paragraph…/);
+    await expect(progress).toHaveText("1 / 3");
+
+    await window.getByTestId("ctl-end").click();
+    await expect(state).toHaveText("Ended");
+    await expect(window.getByTestId("ctl-next")).toBeDisabled();
+  } finally {
+    await app.close();
+  }
+});

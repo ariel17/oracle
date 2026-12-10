@@ -44,6 +44,13 @@ Every JSON frame is an object with a `type`. Requests carry an `id`, and the rep
 | `ping` | app → backend | `id` | Liveness and latency check |
 | `pong` | backend → app | `id` | Reply to `ping` |
 | `audio_stats` | both | `id`; reply `payload: {frames, samples, gaps}` | Audio received so far (diagnostics and tests) |
+| `session_start` | app → backend | `id`, `payload: {path, mode}`; reply `ok` or `error` | Start walking a local spec (#28) |
+| `session_control` | app → backend | `id`, `payload: {action}` (`pause`, `resume`, `next`, `previous`, `repeat`, `end`); reply `ok` or `error` | Manual controls; every voice command has one |
+| `session_mode` | app → backend | `id`, `payload: {mode}`; reply `ok` or `error` | Restart the session in another reading mode at the current paragraph |
+| `session_outline` | backend → app | `payload: {title, mode, items: [{id, sectionPath, type, preview}]}` | Sent when a session starts |
+| `session_state` | backend → app | `payload: {state, segmentId, index, total, depth}` | Every orchestrator transition |
+| `caption` | backend → app | `payload: {text, origin}` | Each sentence as it is spoken; origin is `spec`, `deduction`, `pr`, `inference`, or empty for prompts |
+| `session_ended` | backend → app | `payload: {}` | The walkthrough finished or was ended |
 | `barge_in` | app → backend | `payload: {generation, sentence, word, playing, cutMs}`; no reply | The app already muted TTS on voice onset (#27); where it was cut, and voice onset → mute in ms (NFR-01) |
 | `error` | backend → app | `id` (if the request had one), `error` | The request couldn't be handled |
 
