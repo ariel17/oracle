@@ -1,6 +1,6 @@
 # Roadmap
 
-Oracle's roadmap by version. Scope and requirements live in [`docs/inception.md`](docs/inception.md); each version maps to a GitHub milestone, and each row to an issue.
+Oracle's roadmap by version. Scope and requirements live in [`docs/inception.md`](docs/inception.md); each version maps to a GitHub milestone, and each row to an issue. What each version shipped is in [`CHANGELOG.md`](CHANGELOG.md).
 
 Within a version, issues are grouped in stages by dependency: everything in a stage depends only on earlier stages, so issues in the same stage can be worked in parallel. Dates are not set yet.
 
@@ -21,7 +21,7 @@ Personal-use MVP: walk a spec from a GitHub PR by voice, interrupt it, and get f
 | 1 | #3 Decision: target operating system for the MVP | - | spike | NFR-08 | - |
 | 1 | #4 Decision: LLM provider and Whisper model size | llm, speech | spike | NFR-02, NFR-06 | - |
 | 1 | #5 Scaffold the monorepo: Electron app and Go backend | electron, backend | setup | - | - |
-| 2 | #6 Electron ↔ backend IPC over localhost WebSocket | electron, backend | feature | NFR-07 | #5 |
+| 2 | #6 Electron ↔ backend IPC over the child process's pipes | electron, backend | feature | NFR-07 | #5 |
 | 2 | #7 Backend core: domain model and ports with in-memory fakes | backend | feature | - | #5 |
 | 2 | #22 Spike: choose a local TTS engine with per-word timestamps | speech | spike | FR-06, NFR-02 | #3 |
 | 3 | #8 SQLite store and on-disk vector index | storage, backend | feature | NFR-06 | #7 |
@@ -57,7 +57,7 @@ flowchart LR
     I5["#5 Scaffold the monorepo"]
   end
   subgraph S1["Stage 2"]
-    I6["#6 Electron ↔ backend IPC over localhost WebSocket"]
+    I6["#6 Electron ↔ backend IPC over the child process's pipes"]
     I7["#7 Backend core"]
     I22["#22 Spike: local TTS engine"]
   end

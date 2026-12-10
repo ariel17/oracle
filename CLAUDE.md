@@ -158,5 +158,10 @@ Covers the flows in the inception (§4.2): project → PR → spec → walkthrou
 1. Take an issue; confirm which `FR`/`NFR` it covers.
 2. Branch `type/short-description` (for example `feat/barge-in`).
 3. Write the tests the change needs (see Testing): unit always, integration and end-to-end when they apply.
-4. PR referencing the issue (`Closes #n`) and the inception IDs, saying which test levels it adds.
-5. If scope changes, the same PR (or an earlier one) updates `docs/inception.md`.
+4. PR referencing the issue (`Closes #n`) and the inception IDs, saying which test levels it adds. Set the PR's milestone to the version it ships in.
+5. Add a line to `CHANGELOG.md` under **Unreleased** (Added, Changed, Fixed, Removed, Security, Documentation) in the same PR, with the issue and PR numbers.
+6. If scope changes, the same PR (or an earlier one) updates `docs/inception.md`.
+
+## Releases
+
+Each version is a milestone. When every issue in it is closed: move **Unreleased** in `CHANGELOG.md` to `## [X.Y.Z] - YYYY-MM-DD`, tag that commit `vX.Y.Z`, publish a GitHub release with the same notes, close the milestone, and update `ROADMAP.md`. `main.version` in the backend and `version` in `app/package.json` match the tag.
