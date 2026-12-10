@@ -1,0 +1,11 @@
+# Model or spec text that must come out speakable. One input per line.
+El handler llama a `retry(ctx, n)` y si `n >= 5` manda el evento a la DLQ.
+La tabla compara | Kafka | SQS | y gana SQS.
+El flujo es cliente -> API => cola <- worker.
+Si status != 200 && attempts == max, se descarta {sin reintentos}.
+Ver https://docs.example.com/webhooks/retry-policy.html para el detalle.
+El cambio está en backend/internal/core/explain.go y en ./app/src/main/main.ts.
+La variable max_retry_count vale 5 y el 100% de los eventos se firma.
+Usa **HMAC** con `sha256` y guarda el `secret_key` en el ~/.config.
+El tipo es map[string][]byte y el header es X-Signature: <hex>.
+El costo es $5 por mes # nota.

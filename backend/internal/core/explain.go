@@ -200,6 +200,12 @@ func taskFor(req ExplainRequest) string {
 	case RequestQuestion:
 		return "Answer the listener's question about the spec. Put the direct answer in claim."
 	default:
+		switch req.Segment.Type {
+		case domain.SegmentTable:
+			return "This segment is a table; it won't be read aloud. In claim, describe its structure (how many rows and columns, what is compared) and its main takeaway. Never read cells one by one."
+		case domain.SegmentCode:
+			return "This segment is a code block; it won't be read aloud. In claim, say what the code does and why it is in the spec. Never read symbols, identifiers letter by letter, or punctuation."
+		}
 		if req.Mode == domain.ModeSkim {
 			return "Skim: state only what this segment claims, in one sentence."
 		}

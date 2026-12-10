@@ -10,6 +10,7 @@ Toward [v0.1.0 — MVP](https://github.com/ariel17/oracle/milestone/1).
 
 ### Added
 
+- Speakable output (FR-10): tables and code are described, never read; acronyms from the glossary are expanded the first time they're said in a session; URLs and file paths are reduced to their meaningful part; symbols become words or disappear. One `VerbalizingSpeaker` sits in front of every spoken sentence (#18, #60).
 - Backend metrics through a `ports.Metrics` catalog: LLM latency, tokens and retries; preprocessing time; explanation wait and cache hits; intents, interruptions and false barge-ins (NFR-05); errors by component. Attribute values are validated so no spec text can leak; OpenTelemetry export is pending the SDK (NFR-09, decision 0004, #58).
 - Explanation engine: structured explanations with every reason's origin verified in code (a `spec` or `pr` citation that doesn't resolve becomes `inference`), spoken as short sentences that say where each reason comes from, depth levels 0–2, and a per-(segment, level, mode) cache (#17, #57).
 - Intent detector: a local fast path for common short utterances and a small model with schema-constrained output for the rest, falling back to a free question (#24, #54).
