@@ -10,6 +10,7 @@ Toward [v0.1.0 — MVP](https://github.com/ariel17/oracle/milestone/1).
 
 ### Added
 
+- GitHub PR and spec sources: open PRs per project in one GraphQL query per 50 PRs, with the spec files each touches, review requests, drafts and labels, filtered and ordered (review requested first, then newest); a PR's title, description, base and head SHAs; its changed spec files (added, modified, renamed, removed); file content at a commit, falling back to the blob API for files over 1 MB and cached by commit; rate limits reported with their reset time (#11, #12, #PR).
 - GitHub sign-in: device flow through a read-only GitHub App, a pasted fine-grained token, or the GitHub CLI's token; tokens are validated, stored only in the OS keychain (`security` on macOS, `secret-tool` on Linux, always over stdin), redacted when printed, and a revoked token leads back to sign-in. GitHub Enterprise Server supported (#9, #62).
 - Changes-only mode: a paragraph-level diff between base and head marks each segment new, modified, or unchanged (moved paragraphs stay unchanged); a modified paragraph is announced with what changed ("Antes decía «tres»; ahora dice «cinco».") before it is explained (#19, #61).
 - Speakable output (FR-10): tables and code are described, never read; acronyms from the glossary are expanded the first time they're said in a session; URLs and file paths are reduced to their meaningful part; symbols become words or disappear. One `VerbalizingSpeaker` sits in front of every spoken sentence (#18, #60).

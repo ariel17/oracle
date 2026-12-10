@@ -5,6 +5,7 @@
 package github
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -12,6 +13,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -264,21 +266,34 @@ func broadScopes(header string) []string {
 // ---------------------------------------------------------------- transport
 
 func (c *Client) get(ctx context.Context, op, path string, tok Token) (*http.Response, error) {
+	return c.send(ctx, op, http.MethodGet, c.cfg.APIURL+path, tok, nil)
+}
+
+// send makes an authenticated API request and records its duration. Only
+// GraphQL queries use POST; Oracle never writes to GitHub.
+func (c *Client) send(ctx context.Context, op, method, url string, tok Token, body []byte) (*http.Response, error) {
 	start := time.Now()
-	resp, err := c.do(ctx, op, path, tok)
+	resp, err := c.do(ctx, op, method, url, tok, body)
 	c.cfg.Metrics.Record(ctx, ports.MetricGitHubRequest, time.Since(start).Seconds(),
 		append([]ports.Attr{ports.A("github.operation", op)}, errAttr(err)...)...)
 	return resp, err
 }
 
-func (c *Client) do(ctx context.Context, op, path string, tok Token) (*http.Response, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.cfg.APIURL+path, nil)
+func (c *Client) do(ctx context.Context, op, method, url string, tok Token, body []byte) (*http.Response, error) {
+	var rd io.Reader
+	if body != nil {
+		rd = bytes.NewReader(body)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, url, rd)
 	if err != nil {
 		return nil, fmt.Errorf("github: %s: %w", op, err)
 	}
 	req.Header.Set("Accept", "application/vnd.github+json")
 	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
 	req.Header.Set("Authorization", "Bearer "+tok.Reveal())
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
 	resp, err := c.cfg.HTTPClient.Do(req)
 	if err != nil {
 		if ctx.Err() != nil {
@@ -291,11 +306,50 @@ func (c *Client) do(ctx context.Context, op, path string, tok Token) (*http.Resp
 		return nil, ErrUnauthorized
 	}
 	if resp.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+		data, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
 		resp.Body.Close()
-		return nil, &APIError{Status: resp.StatusCode, Message: apiMessage(body)}
+		if rl := rateLimit(resp); rl != nil {
+			return nil, rl
+		}
+		if resp.StatusCode == http.StatusNotFound {
+			return nil, fmt.Errorf("github: %s: %w", op, ports.ErrNotFound)
+		}
+		return nil, &APIError{Status: resp.StatusCode, Message: apiMessage(data)}
 	}
 	return resp, nil
+}
+
+// RateLimitError means GitHub asked Oracle to slow down. The UI shows it
+// and waits until ResetAt before refreshing again (#11).
+type RateLimitError struct {
+	ResetAt time.Time
+}
+
+func (e *RateLimitError) Error() string {
+	return "github: rate limited until " + e.ResetAt.Format(time.RFC3339)
+}
+
+// rateLimit recognizes primary (403/429 with x-ratelimit-remaining: 0) and
+// secondary (retry-after) rate limits.
+func rateLimit(resp *http.Response) *RateLimitError {
+	if resp.StatusCode != http.StatusForbidden && resp.StatusCode != http.StatusTooManyRequests {
+		return nil
+	}
+	if s := resp.Header.Get("Retry-After"); s != "" {
+		if secs, err := strconv.Atoi(s); err == nil {
+			return &RateLimitError{ResetAt: time.Now().Add(time.Duration(secs) * time.Second)}
+		}
+	}
+	if resp.Header.Get("X-RateLimit-Remaining") == "0" {
+		if reset, err := strconv.ParseInt(resp.Header.Get("X-RateLimit-Reset"), 10, 64); err == nil {
+			return &RateLimitError{ResetAt: time.Unix(reset, 0)}
+		}
+		return &RateLimitError{ResetAt: time.Now().Add(time.Minute)}
+	}
+	if resp.StatusCode == http.StatusTooManyRequests {
+		return &RateLimitError{ResetAt: time.Now().Add(time.Minute)}
+	}
+	return nil
 }
 
 // APIError is a non-2xx response other than 401.
@@ -386,14 +440,19 @@ func errAttr(err error) []ports.Attr {
 		return nil
 	}
 	t := "error"
-	var apiErr *APIError
+	var (
+		apiErr *APIError
+		rl     *RateLimitError
+	)
 	switch {
 	case errors.Is(err, ErrUnauthorized):
 		t = "unauthorized"
-	case errors.As(err, &apiErr) && (apiErr.Status == http.StatusForbidden || apiErr.Status == http.StatusTooManyRequests):
-		t = "rate_limited_or_forbidden"
-	case errors.As(err, &apiErr) && apiErr.Status == http.StatusNotFound:
+	case errors.As(err, &rl):
+		t = "rate_limited"
+	case errors.Is(err, ports.ErrNotFound):
 		t = "not_found"
+	case errors.As(err, &apiErr) && apiErr.Status == http.StatusForbidden:
+		t = "forbidden"
 	case errors.As(err, &apiErr):
 		t = "http"
 	default:
