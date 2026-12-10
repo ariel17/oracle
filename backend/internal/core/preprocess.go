@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/ariel17/oracle/backend/internal/domain"
 	"github.com/ariel17/oracle/backend/internal/ports"
@@ -24,13 +26,17 @@ type Preprocessor struct {
 	model       string
 	batchSize   int
 	concurrency int
+	metrics     ports.Metrics
+	clock       ports.Clock
 }
 
 // PreprocessOptions tunes a Preprocessor; zero values take the defaults.
 type PreprocessOptions struct {
-	Model       string // default PreprocessModel
-	BatchSize   int    // segments per claims call; default 25
-	Concurrency int    // claims calls in flight; default 4
+	Model       string        // default PreprocessModel
+	BatchSize   int           // segments per claims call; default 25
+	Concurrency int           // claims calls in flight; default 4
+	Metrics     ports.Metrics // nil: no metrics
+	Clock       ports.Clock   // times the run for MetricPreprocess; nil: not timed
 }
 
 // NewPreprocessor returns a preprocessor that caches its results in store.
@@ -44,7 +50,13 @@ func NewPreprocessor(llm ports.LLM, store ports.Store, opts PreprocessOptions) *
 	if opts.Concurrency <= 0 {
 		opts.Concurrency = 4
 	}
-	return &Preprocessor{llm: llm, store: store, model: opts.Model, batchSize: opts.BatchSize, concurrency: opts.Concurrency}
+	if opts.Metrics == nil {
+		opts.Metrics = ports.NoopMetrics{}
+	}
+	return &Preprocessor{
+		llm: llm, store: store, model: opts.Model, batchSize: opts.BatchSize, concurrency: opts.Concurrency,
+		metrics: opts.Metrics, clock: opts.Clock,
+	}
 }
 
 // Progress reports how many preprocessing steps are done out of total.
@@ -64,6 +76,23 @@ type Result struct {
 // parallel), saves everything, and returns it. Cancelling ctx stops every
 // in-flight call; nothing is saved then.
 func (p *Preprocessor) Run(ctx context.Context, doc domain.Document, segments []domain.Segment, progress Progress) (Result, error) {
+	var start time.Time
+	if p.clock != nil {
+		start = p.clock.Now()
+	}
+	res, err := p.run(ctx, doc, segments, progress)
+	if err != nil && !errors.Is(err, context.Canceled) {
+		p.metrics.Add(ctx, ports.MetricErrors, 1, ports.WithError(err, ports.A("component", "preprocess"))...)
+	}
+	if p.clock != nil {
+		p.metrics.Record(ctx, ports.MetricPreprocess, p.clock.Now().Sub(start).Seconds(), ports.WithError(err,
+			ports.A("cache.hit", strconv.FormatBool(res.Cached)),
+			ports.A("spec.size_bucket", ports.SizeBucket(len(segments))))...)
+	}
+	return res, err
+}
+
+func (p *Preprocessor) run(ctx context.Context, doc domain.Document, segments []domain.Segment, progress Progress) (Result, error) {
 	if progress == nil {
 		progress = func(int, int) {}
 	}

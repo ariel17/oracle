@@ -61,6 +61,7 @@ type Config struct {
 	HTTPClient *http.Client  // default: a client without an overall timeout (streams are long)
 	MaxRetries int           // retries for 429/5xx before any byte is streamed; default 2
 	RetryBase  time.Duration // first backoff; default 500ms
+	Metrics    ports.Metrics // nil: no metrics
 }
 
 // Client implements ports.LLM.
@@ -91,6 +92,9 @@ func New(cfg Config) (*Client, error) {
 	}
 	if cfg.RetryBase <= 0 {
 		cfg.RetryBase = 500 * time.Millisecond
+	}
+	if cfg.Metrics == nil {
+		cfg.Metrics = ports.NoopMetrics{}
 	}
 	return &Client{cfg: cfg}, nil
 }
@@ -178,6 +182,7 @@ func (c *Client) post(ctx context.Context, body requestBody) (*http.Response, er
 	var lastErr error
 	for attempt := 0; attempt <= c.cfg.MaxRetries; attempt++ {
 		if attempt > 0 {
+			c.cfg.Metrics.Add(ctx, ports.MetricLLMRetries, 1, ports.A("llm.model", modelAttr(body.Model)), ports.A("error.type", errorType(lastErr)))
 			if err := sleep(ctx, c.backoff(attempt, lastErr)); err != nil {
 				return nil, fmt.Errorf("anthropic: %w", err)
 			}
@@ -267,9 +272,19 @@ func (c *Client) Stream(ctx context.Context, req ports.LLMRequest) iter.Seq2[str
 		}
 		ctx, cancel := context.WithCancel(ctx)
 		defer cancel() // closes the connection if the caller stops early
+		start := time.Now()
+		var (
+			use    usage
+			endErr error
+		)
+		defer func() { c.observe(ctx, body.Model, "stream", start, endErr, use) }()
+		yieldErr := func(err error) {
+			endErr = err
+			yield("", err)
+		}
 		resp, err := c.post(ctx, body)
 		if err != nil {
-			yield("", err)
+			yieldErr(err)
 			return
 		}
 		defer resp.Body.Close()
@@ -279,7 +294,7 @@ func (c *Client) Stream(ctx context.Context, req ports.LLMRequest) iter.Seq2[str
 				if ctx.Err() != nil {
 					err = ctx.Err()
 				}
-				yield("", fmt.Errorf("anthropic: stream: %w", err))
+				yieldErr(fmt.Errorf("anthropic: stream: %w", err))
 				return
 			}
 			switch ev.name {
@@ -291,7 +306,7 @@ func (c *Client) Stream(ctx context.Context, req ports.LLMRequest) iter.Seq2[str
 					} `json:"delta"`
 				}
 				if err := json.Unmarshal(ev.data, &d); err != nil {
-					yield("", fmt.Errorf("anthropic: decode delta: %w", err))
+					yieldErr(fmt.Errorf("anthropic: decode delta: %w", err))
 					return
 				}
 				if d.Delta.Type == "text_delta" && d.Delta.Text != "" {
@@ -299,18 +314,34 @@ func (c *Client) Stream(ctx context.Context, req ports.LLMRequest) iter.Seq2[str
 						return
 					}
 				}
+			case "message_start":
+				var m struct {
+					Message struct {
+						Usage usage `json:"usage"`
+					} `json:"message"`
+				}
+				if json.Unmarshal(ev.data, &m) == nil {
+					use = m.Message.Usage
+				}
+			case "message_delta":
+				var m struct {
+					Usage usage `json:"usage"`
+				}
+				if json.Unmarshal(ev.data, &m) == nil && m.Usage.OutputTokens > 0 {
+					use.OutputTokens = m.Usage.OutputTokens
+				}
 			case "error":
-				yield("", streamError(ev.data))
+				yieldErr(streamError(ev.data))
 				return
 			case "message_stop":
 				return
 			}
 		}
 		if ctx.Err() != nil {
-			yield("", fmt.Errorf("anthropic: %w", ctx.Err()))
+			yieldErr(fmt.Errorf("anthropic: %w", ctx.Err()))
 			return
 		}
-		yield("", errors.New("anthropic: stream ended without message_stop"))
+		yieldErr(errors.New("anthropic: stream ended without message_stop"))
 	}
 }
 
@@ -328,20 +359,31 @@ func streamError(data []byte) error {
 // Structured implements ports.LLM with JSON outputs: the API constrains
 // decoding to schema, and the result is checked to be valid JSON anyway.
 func (c *Client) Structured(ctx context.Context, req ports.LLMRequest, schema []byte) ([]byte, error) {
+	start := time.Now()
+	out, use, model, err := c.structured(ctx, req, schema)
+	if model != "" {
+		c.observe(ctx, model, "structured", start, err, use)
+	}
+	return out, err
+}
+
+func (c *Client) structured(ctx context.Context, req ports.LLMRequest, schema []byte) ([]byte, usage, string, error) {
 	if schema == nil {
-		return nil, errors.New("anthropic: Structured needs a schema")
+		return nil, usage{}, "", errors.New("anthropic: Structured needs a schema")
 	}
 	body, err := c.buildBody(req, false, schema)
 	if err != nil {
-		return nil, err
+		return nil, usage{}, "", err
 	}
+	model := body.Model
 	resp, err := c.post(ctx, body)
 	if err != nil {
-		return nil, err
+		return nil, usage{}, model, err
 	}
 	defer resp.Body.Close()
 	var out struct {
 		StopReason string `json:"stop_reason"`
+		Usage      usage  `json:"usage"`
 		Content    []struct {
 			Type string `json:"type"`
 			Text string `json:"text"`
@@ -349,22 +391,22 @@ func (c *Client) Structured(ctx context.Context, req ports.LLMRequest, schema []
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
 		if ctx.Err() != nil {
-			return nil, fmt.Errorf("anthropic: %w", ctx.Err())
+			return nil, out.Usage, model, fmt.Errorf("anthropic: %w", ctx.Err())
 		}
-		return nil, fmt.Errorf("anthropic: decode response: %w", err)
+		return nil, out.Usage, model, fmt.Errorf("anthropic: decode response: %w", err)
 	}
 	if out.StopReason == "max_tokens" {
-		return nil, errors.New("anthropic: structured output truncated at max_tokens")
+		return nil, out.Usage, model, errors.New("anthropic: structured output truncated at max_tokens")
 	}
 	for _, block := range out.Content {
 		if block.Type == "text" {
 			if !json.Valid([]byte(block.Text)) {
-				return nil, errors.New("anthropic: structured output is not valid JSON")
+				return nil, out.Usage, model, errors.New("anthropic: structured output is not valid JSON")
 			}
-			return []byte(block.Text), nil
+			return []byte(block.Text), out.Usage, model, nil
 		}
 	}
-	return nil, fmt.Errorf("anthropic: no text block in response (stop reason %q)", out.StopReason)
+	return nil, out.Usage, model, fmt.Errorf("anthropic: no text block in response (stop reason %q)", out.StopReason)
 }
 
 // Embed implements ports.LLM. See ErrEmbeddingsUnsupported.
@@ -418,4 +460,67 @@ func readSSE(r io.Reader) iter.Seq2[sseEvent, error] {
 			yield(sseEvent{}, err)
 		}
 	}
+}
+
+// ---------------------------------------------------------------- metrics
+
+// usage is the token accounting of a response.
+type usage struct {
+	InputTokens              int64 `json:"input_tokens"`
+	OutputTokens             int64 `json:"output_tokens"`
+	CacheReadInputTokens     int64 `json:"cache_read_input_tokens"`
+	CacheCreationInputTokens int64 `json:"cache_creation_input_tokens"`
+}
+
+// observe records one request's duration and tokens (decision 0004).
+func (c *Client) observe(ctx context.Context, model, op string, start time.Time, err error, u usage) {
+	m := modelAttr(model)
+	attrs := []ports.Attr{ports.A("llm.model", m), ports.A("llm.operation", op)}
+	if err != nil {
+		attrs = append(attrs, ports.A("error.type", errorType(err)))
+	}
+	c.cfg.Metrics.Record(ctx, ports.MetricLLMDuration, time.Since(start).Seconds(), attrs...)
+	for typ, n := range map[string]int64{
+		"input": u.InputTokens, "output": u.OutputTokens,
+		"cache_read": u.CacheReadInputTokens, "cache_write": u.CacheCreationInputTokens,
+	} {
+		if n > 0 {
+			c.cfg.Metrics.Add(ctx, ports.MetricLLMTokens, n, ports.A("llm.model", m), ports.A("llm.token.type", typ))
+		}
+	}
+}
+
+// errorType classifies err for the error.type attribute.
+func errorType(err error) string {
+	var apiErr *APIError
+	switch {
+	case err == nil:
+		return "none"
+	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
+		return ports.ErrorType(err)
+	case errors.As(err, &apiErr):
+		switch {
+		case apiErr.Status == http.StatusTooManyRequests:
+			return "rate_limited"
+		case apiErr.Status == 529 || apiErr.Type == "overloaded_error":
+			return "overloaded"
+		case apiErr.Status >= 500:
+			return "server"
+		case apiErr.Status == http.StatusOK:
+			return "stream"
+		default:
+			return "client"
+		}
+	default:
+		return "transport"
+	}
+}
+
+// modelAttr keeps model ids within the attribute rules; anything unexpected
+// becomes "other".
+func modelAttr(model string) string {
+	if ports.ValidateMeasurement(ports.MetricLLMTokens, ports.Counter, []ports.Attr{ports.A("llm.model", model)}) != nil {
+		return "other"
+	}
+	return model
 }

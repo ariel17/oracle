@@ -40,7 +40,7 @@ backend/             Go
     domain/          data model (inception §10); standard library only
     core/            orchestrator (state machine, cursor, depth stack); depends on domain and ports
     spec/            Markdown → segments and sentences (FR-02)
-    ports/           interfaces: STT, TTS, LLM, SpecSource, Store, Clock
+    ports/           interfaces: STT, TTS, LLM, SpecSource, Store, Clock, Metrics
       fakes/         in-memory fake for every port, for tests
       storetest/     contract suite every Store implementation must pass
     adapters/        one package per implementation (stdioipc, anthropic; whispercpp, github, localfile, sqlite, tts to come)
@@ -74,6 +74,7 @@ Requires Go (version in `backend/go.mod`) and Node 22.
 - **Cancellation.** Every in-flight generation (LLM, TTS) receives a `context.Context`. Barge-in cancels that context; nothing may keep speaking or generating afterwards.
 - **Audio cut is local.** VAD and TTS muting live in Electron and don't wait for the backend (NFR-01: ≤ 250 ms p95).
 - **Voice controls only the spec walkthrough.** Picking the project, PR, spec, or mode is manual UI; don't add voice intents for it.
+- **Metrics.** Every new feature records its metrics through `ports.Metrics` (decision 0004): latency of anything on a user-facing path, counts of outcomes, and errors by component. Add each new metric to the catalog in `ports/metrics.go` first; attribute values are short identifiers from closed sets, never spec text, transcriptions, repo names or tokens. Tests use `fakes.Metrics` and fail on catalog violations. `core` never imports OpenTelemetry.
 - **Faithfulness.** Every reason the system speaks carries an origin (`spec`, `deduction`, `pr`, `inference`). A `spec` or `pr` citation that doesn't verify is downgraded to `inference`. Never relax this rule to make an explanation "sound better".
 
 ## Go
