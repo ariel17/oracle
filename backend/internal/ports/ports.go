@@ -194,3 +194,14 @@ type Clock interface {
 	// After returns a channel that receives once d has elapsed.
 	After(d time.Duration) <-chan time.Time
 }
+
+// ---------------------------------------------------------------- secrets
+
+// Secrets stores credentials in the OS keychain (NFR-07). Implementations
+// never write them to files, logs, or environment variables, and never pass
+// them on a command line. Get returns ErrNotFound when nothing is stored.
+type Secrets interface {
+	Get(ctx context.Context, key string) (string, error)
+	Set(ctx context.Context, key, value string) error
+	Delete(ctx context.Context, key string) error // nil when nothing was stored
+}
