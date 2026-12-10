@@ -28,6 +28,7 @@ export class Backend {
   constructor(
     private readonly binaryPath: string,
     private readonly onStatus: (status: Status) => void,
+    private readonly onSessionEvent: (type: string, payload: unknown) => void = () => {},
   ) {}
 
   get pid(): number | undefined {
@@ -64,8 +65,16 @@ export class Backend {
         if (frame.kind !== KIND_JSON) continue; // the backend sends no audio yet
         const message = parseMessage(frame.payload);
         if (message === null) continue;
-        if (message.type === "pong" || message.type === "audio_stats") {
+        if (message.type === "pong" || message.type === "audio_stats" || message.type === "ok") {
           this.pending.get(message.id)?.resolve(message);
+          continue;
+        }
+        if (message.type === "error" && message.id && this.pending.has(message.id)) {
+          this.pending.get(message.id)?.reject(new Error(message.error));
+          continue;
+        }
+        if ("payload" in message) {
+          this.onSessionEvent(message.type, message.payload);
           continue;
         }
         this.apply({ kind: "message", message });
@@ -103,7 +112,12 @@ export class Backend {
     child.stdin.write(encodeJson({ type, payload }));
   }
 
-  private request(type: string): Promise<BackendMessage> {
+  /** Sends a session request (session_start, session_control, session_mode); rejects with the backend's error. */
+  async session(type: "session_start" | "session_control" | "session_mode", payload: unknown): Promise<void> {
+    await this.request(type, payload);
+  }
+
+  private request(type: string, payload?: unknown): Promise<BackendMessage> {
     const child = this.child;
     if (!child || this.status.state !== "ready") {
       return Promise.reject(new Error("backend is not ready"));
@@ -126,7 +140,7 @@ export class Backend {
           reject(err);
         },
       });
-      child.stdin.write(encodeJson({ type, id }));
+      child.stdin.write(encodeJson(payload === undefined ? { type, id } : { type, id, payload }));
     });
   }
 

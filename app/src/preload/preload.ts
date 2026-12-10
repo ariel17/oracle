@@ -18,6 +18,20 @@ const api: OracleApi = {
   bargeIn(info) {
     ipcRenderer.send("speech:barge-in", info);
   },
+  openSpec(mode) {
+    return ipcRenderer.invoke("session:open", mode) as Promise<string | null>;
+  },
+  control(action) {
+    return ipcRenderer.invoke("session:control", action) as Promise<void>;
+  },
+  switchMode(mode) {
+    return ipcRenderer.invoke("session:mode", mode) as Promise<void>;
+  },
+  onSessionEvent(listener) {
+    ipcRenderer.on("session:event", (_event, type: SessionEvent["type"], payload: unknown) =>
+      listener({ type, payload } as SessionEvent),
+    );
+  },
   audioStats() {
     return ipcRenderer.invoke("audio:stats") as Promise<AudioStats>;
   },

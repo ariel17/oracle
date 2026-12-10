@@ -191,6 +191,11 @@ type VerbalizingSpeaker struct {
 var _ Speaker = VerbalizingSpeaker{}
 
 // Speak implements Speaker.
-func (s VerbalizingSpeaker) Speak(ctx context.Context, sentences []string) error {
-	return s.Speaker.Speak(ctx, s.Verbalizer.Sentences(ctx, sentences))
+func (s VerbalizingSpeaker) Speak(ctx context.Context, sentences []Spoken) error {
+	texts := s.Verbalizer.Sentences(ctx, Texts(sentences))
+	out := make([]Spoken, len(sentences))
+	for i, x := range sentences {
+		out[i] = Spoken{Text: texts[i], Origin: x.Origin}
+	}
+	return s.Speaker.Speak(ctx, out)
 }

@@ -62,7 +62,12 @@ type Server struct {
 	stats   AudioStats
 	lastSeq map[uint32]uint32
 	metrics ports.Metrics
+	routes  map[string]Route
 }
+
+// Route handles one message type registered with On. It returns the reply
+// to send, if any.
+type Route func(Message) (Message, bool)
 
 // NewServer returns a server that writes frames to w.
 // metrics may be nil.
@@ -70,7 +75,13 @@ func NewServer(w io.Writer, status core.Status, metrics ports.Metrics) *Server {
 	if metrics == nil {
 		metrics = ports.NoopMetrics{}
 	}
-	return &Server{w: w, status: status, lastSeq: map[uint32]uint32{}, metrics: metrics}
+	return &Server{w: w, status: status, lastSeq: map[uint32]uint32{}, metrics: metrics, routes: map[string]Route{}}
+}
+
+// On registers a handler for a message type the server doesn't know, such
+// as the session messages (#28). Register before Serve reads frames.
+func (s *Server) On(typ string, fn Route) {
+	s.routes[typ] = fn
 }
 
 // Send writes a JSON message. Safe for concurrent use.
@@ -108,6 +119,9 @@ func (s *Server) Handle(f Frame) (Message, bool) {
 			s.recordBargeIn(b)
 			return Message{}, false
 		default:
+			if fn, ok := s.routes[in.Type]; ok {
+				return fn(in)
+			}
 			return Message{Type: TypeError, ID: in.ID, Error: fmt.Sprintf("unknown message type %q", in.Type)}, true
 		}
 	case KindAudio:
@@ -155,8 +169,13 @@ func (s *Server) recordAudio(a AudioFrame) {
 //
 // The reading goroutine ends when r is exhausted. If ctx is cancelled first,
 // Serve returns and the process is expected to exit, which closes r.
-func Serve(ctx context.Context, r io.Reader, w io.Writer, status core.Status, metrics ports.Metrics) error {
+//
+// setup, if given, runs before the ready message, to register routes.
+func Serve(ctx context.Context, r io.Reader, w io.Writer, status core.Status, metrics ports.Metrics, setup ...func(*Server)) error {
 	s := NewServer(w, status, metrics)
+	for _, fn := range setup {
+		fn(s)
+	}
 	if err := s.Send(Message{Type: TypeReady, Version: status.Version, Protocol: ProtocolVersion}); err != nil {
 		return err
 	}

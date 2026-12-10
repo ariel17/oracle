@@ -86,6 +86,8 @@ const (
 	MetricAudioFrame        = "oracle.audio.frame.duration"
 	MetricAudioGaps         = "oracle.audio.gaps"
 	MetricSpecFetchCache    = "oracle.spec.fetch.cache"
+	MetricSessions          = "oracle.sessions"
+	MetricManualControls    = "oracle.manual_controls"
 	MetricErrors            = "oracle.errors" //
 )
 
@@ -117,6 +119,8 @@ func Instruments() []Instrument {
 		{MetricAudioFrame, Histogram, "s", "Duration of each PCM frame received; the sum is the audio sent while voice was active.", nil},
 		{MetricAudioGaps, Counter, "{frame}", "Audio frames lost between the app and the backend (sequence gaps).", nil},
 		{MetricSpecFetchCache, Counter, "{lookup}", "Spec file reads served from the cache of content by commit.", []string{"cache.hit"}},
+		{MetricSessions, Counter, "{session}", "Walkthroughs started, by reading mode.", []string{"mode"}},
+		{MetricManualControls, Counter, "{control}", "Manual controls used in the session screen (#28).", []string{"action"}},
 		{MetricErrors, Counter, "{error}", "Errors by component.", []string{"component", "error.type"}},
 	}
 }

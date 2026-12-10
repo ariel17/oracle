@@ -76,7 +76,7 @@ func NewExplanationEngine(llm ports.LLM, store ports.Store, metrics ports.Metric
 }
 
 // Explain implements Explainer.
-func (e *ExplanationEngine) Explain(ctx context.Context, req ExplainRequest) ([]string, error) {
+func (e *ExplanationEngine) Explain(ctx context.Context, req ExplainRequest) ([]Spoken, error) {
 	out, err := e.explain(ctx, req)
 	if err != nil && !errors.Is(err, context.Canceled) {
 		e.metrics.Add(ctx, ports.MetricErrors, 1, ports.WithError(err, ports.A("component", "explain"))...)
@@ -84,7 +84,7 @@ func (e *ExplanationEngine) Explain(ctx context.Context, req ExplainRequest) ([]
 	return out, err
 }
 
-func (e *ExplanationEngine) explain(ctx context.Context, req ExplainRequest) ([]string, error) {
+func (e *ExplanationEngine) explain(ctx context.Context, req ExplainRequest) ([]Spoken, error) {
 	key := ports.ExplanationKey{SegmentID: req.Segment.ID, Level: req.Level, Mode: req.Mode}
 	cacheable := req.Kind == RequestExplain
 	if cacheable && e.store != nil {
@@ -113,7 +113,7 @@ func (e *ExplanationEngine) explain(ctx context.Context, req ExplainRequest) ([]
 	if prev, ok := e.changedFrom(req); ok {
 		sentences = append(e.speakChange(ctx, prev, req.Segment.Text, out.Change), sentences...)
 	}
-	exp.Spoken = strings.Join(sentences, "\n")
+	exp.Spoken = joinSpoken(sentences)
 	if err := exp.Validate(); err != nil {
 		return nil, fmt.Errorf("explain: %w", err)
 	}
@@ -139,17 +139,17 @@ func (e *ExplanationEngine) changedFrom(req ExplainRequest) (string, bool) {
 
 // speakChange says what changed: locally for a small edit, otherwise the
 // model's summary.
-func (e *ExplanationEngine) speakChange(ctx context.Context, before, after, model string) []string {
+func (e *ExplanationEngine) speakChange(ctx context.Context, before, after, model string) []Spoken {
 	if s, ok := ChangeSummary(before, after); ok {
 		e.metrics.Add(ctx, ports.MetricChangeSummaries, 1, ports.A("summary.source", "local"))
-		return []string{s}
+		return []Spoken{{Text: s, Origin: domain.OriginSpec}}
 	}
 	if model = clean(model); model != "" {
 		e.metrics.Add(ctx, ports.MetricChangeSummaries, 1, ports.A("summary.source", "model"))
-		return shortSentences(model)
+		return withOrigin(domain.OriginDeduction, shortSentences(model))
 	}
 	e.metrics.Add(ctx, ports.MetricChangeSummaries, 1, ports.A("summary.source", "none"))
-	return []string{"Este párrafo cambió."}
+	return []Spoken{{Text: "Este párrafo cambió.", Origin: domain.OriginSpec}}
 }
 
 func (e *ExplanationEngine) remember(claim string) {
@@ -311,9 +311,21 @@ func (e *ExplanationEngine) verify(req ExplainRequest, out modelExplanation) dom
 // speak composes the sentences to say. The origin of every reason is said
 // out loud; when no reason comes from the spec or the PR, the listener hears
 // that before any inference.
-func (e *ExplanationEngine) speak(req ExplainRequest, exp domain.Explanation, examples []string) []string {
-	var out []string
-	add := func(s string) { out = append(out, shortSentences(s)...) }
+//
+// Each sentence carries an origin for the captions: the claim restates the
+// spec, reasons keep their verified origin, the model's examples,
+// alternatives and assumptions are inference, and prompts to the listener
+// ("¿Sigo?") carry none.
+func (e *ExplanationEngine) speak(req ExplainRequest, exp domain.Explanation, examples []string) []Spoken {
+	var out []Spoken
+	origin := domain.OriginSpec
+	add := func(s string) { out = append(out, withOrigin(origin, shortSentences(s))...) }
+	as := func(o domain.Origin, s string) {
+		prev := origin
+		origin = o
+		add(s)
+		origin = prev
+	}
 
 	if req.Mode == domain.ModeSkim && req.Kind == RequestExplain {
 		add(exp.Claim)
@@ -323,19 +335,19 @@ func (e *ExplanationEngine) speak(req ExplainRequest, exp domain.Explanation, ex
 	switch req.Kind {
 	case RequestExample:
 		for _, ex := range cleanAll(examples) {
-			add(ex)
+			as(domain.OriginInference, ex)
 		}
 		if len(out) == 0 {
 			add(exp.Claim)
 		}
 	case RequestAlternatives:
 		for _, a := range exp.Alternatives {
-			add("Una alternativa era " + lowerFirst(a))
+			as(domain.OriginInference, "Una alternativa era "+lowerFirst(a))
 		}
 		if len(exp.Alternatives) == 0 {
 			add("El spec no menciona alternativas.")
 		}
-		e.speakReasons(add, exp.Reasons)
+		e.speakReasons(as, exp.Reasons)
 	default:
 		if req.Kind != RequestWhy {
 			add(exp.Claim)
@@ -344,29 +356,30 @@ func (e *ExplanationEngine) speak(req ExplainRequest, exp domain.Explanation, ex
 		if req.Kind == RequestExplain && len(reasons) > 2 {
 			reasons = reasons[:2] // level 0: the main reasons only
 		}
-		e.speakReasons(add, reasons)
+		e.speakReasons(as, reasons)
 		if req.Kind == RequestWhy || req.Level >= 1 {
 			for _, a := range exp.Assumptions {
-				add("Esto supone que " + lowerFirst(a))
+				as(domain.OriginInference, "Esto supone que "+lowerFirst(a))
 			}
 		}
 		if req.Kind == RequestWhy && req.Level >= 2 {
 			for _, a := range exp.Alternatives {
-				add("Otra opción habría sido " + lowerFirst(a))
+				as(domain.OriginInference, "Otra opción habría sido "+lowerFirst(a))
 			}
 		}
 	}
 
 	if exp.Confidence == domain.ConfidenceLow && req.Kind != RequestExplain {
-		add("No estoy seguro de esto. Si querés, lo dejo como nota.")
+		as("", "No estoy seguro de esto. Si querés, lo dejo como nota.")
 	}
 	if req.Kind != RequestExplain {
-		add("¿Sigo?")
+		as("", "¿Sigo?")
 	}
 	return out
 }
 
-func (e *ExplanationEngine) speakReasons(add func(string), reasons []domain.Reason) {
+func (e *ExplanationEngine) speakReasons(as func(domain.Origin, string), reasons []domain.Reason) {
+	add := func(s string) { as(domain.OriginSpec, s) }
 	grounded := false
 	for _, r := range reasons {
 		if r.Origin == domain.OriginSpec || r.Origin == domain.OriginPR || r.Origin == domain.OriginDeduction {
@@ -383,13 +396,13 @@ func (e *ExplanationEngine) speakReasons(add func(string), reasons []domain.Reas
 			if s, ok := e.byID[r.Ref]; ok && len(s.SectionPath) > 0 {
 				where = "la sección " + s.SectionPath[len(s.SectionPath)-1]
 			}
-			add("Según " + where + ", " + lowerFirst(r.Text))
+			as(domain.OriginSpec, "Según "+where+", "+lowerFirst(r.Text))
 		case domain.OriginPR:
-			add("En el review del PR, " + lowerFirst(r.Text))
+			as(domain.OriginPR, "En el review del PR, "+lowerFirst(r.Text))
 		case domain.OriginDeduction:
-			add("Se deduce de otras partes del spec que " + lowerFirst(r.Text))
+			as(domain.OriginDeduction, "Se deduce de otras partes del spec que "+lowerFirst(r.Text))
 		default:
-			add("Una razón probable es que " + lowerFirst(r.Text))
+			as(domain.OriginInference, "Una razón probable es que "+lowerFirst(r.Text))
 		}
 	}
 }
@@ -479,11 +492,36 @@ func cleanAll(ss []string) []string {
 	return out
 }
 
-func splitSpoken(s string) []string {
+// The cache stores spoken sentences one per line as "origin<TAB>text".
+func joinSpoken(sp []Spoken) string {
+	lines := make([]string, len(sp))
+	for i, x := range sp {
+		lines[i] = string(x.Origin) + "\t" + x.Text
+	}
+	return strings.Join(lines, "\n")
+}
+
+func splitSpoken(s string) []Spoken {
 	if s == "" {
 		return nil
 	}
-	return strings.Split(s, "\n")
+	var out []Spoken
+	for _, line := range strings.Split(s, "\n") {
+		origin, text, ok := strings.Cut(line, "\t")
+		if !ok {
+			origin, text = string(domain.OriginInference), line
+		}
+		out = append(out, Spoken{Text: text, Origin: domain.Origin(origin)})
+	}
+	return out
+}
+
+func withOrigin(o domain.Origin, texts []string) []Spoken {
+	out := make([]Spoken, len(texts))
+	for i, t := range texts {
+		out[i] = Spoken{Text: t, Origin: o}
+	}
+	return out
 }
 
 // renderSpecContext is the cached system context: the whole spec with ids,

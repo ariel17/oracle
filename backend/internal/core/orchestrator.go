@@ -80,17 +80,43 @@ type ExplainRequest struct {
 	Question   string
 }
 
+// Spoken is one sentence to say and where what it states comes from. Read
+// spec text is OriginSpec; every explanation sentence carries the origin of
+// the reason it states (faithfulness, inception §9.5), shown in captions.
+type Spoken struct {
+	Text   string
+	Origin domain.Origin
+}
+
+// Texts returns the text of each sentence.
+func Texts(s []Spoken) []string {
+	out := make([]string, len(s))
+	for i, x := range s {
+		out[i] = x.Text
+	}
+	return out
+}
+
+// FromSpec marks spec sentences, which are said as written.
+func FromSpec(texts []string) []Spoken {
+	out := make([]Spoken, len(texts))
+	for i, t := range texts {
+		out[i] = Spoken{Text: t, Origin: domain.OriginSpec}
+	}
+	return out
+}
+
 // Explainer produces the sentences to speak for a request. The explanation
 // engine (#17) implements it.
 type Explainer interface {
-	Explain(ctx context.Context, req ExplainRequest) ([]string, error)
+	Explain(ctx context.Context, req ExplainRequest) ([]Spoken, error)
 }
 
 // Speaker speaks sentences and returns when they have all been played or ctx
 // is cancelled. The app reports the playback position separately, with
 // VoiceDetected, when the user interrupts.
 type Speaker interface {
-	Speak(ctx context.Context, sentences []string) error
+	Speak(ctx context.Context, sentences []Spoken) error
 }
 
 // Snapshot is the orchestrator's state as seen from outside.
@@ -111,6 +137,7 @@ type Config struct {
 	Mode      domain.ReadingMode
 	Window    time.Duration // pause between paragraphs; default 1.5s
 	MaxDepth  int           // deepest "why" level; default 2 (MVP)
+	StartAt   string        // segment id to start from (a mode switch restarts here); "" = the first
 }
 
 // Deps are the orchestrator's collaborators.
@@ -140,7 +167,7 @@ type Orchestrator struct {
 	jobSeq     int
 	loopCtx    context.Context
 	jobs       sync.WaitGroup
-	lastSpeak  []string // sentences of the item being spoken
+	lastSpeak  []Spoken // sentences of the item being spoken
 	lastFrom   int      // index in lastSpeak where the current playback started
 	anchorText string   // text of the sentence the cursor points at
 }
@@ -150,7 +177,7 @@ type resumePoint struct {
 	state     State // StateReading, StateExplaining, or StateWindow
 	segIndex  int
 	sentence  int
-	sentences []string // what was being spoken, to resume mid-item
+	sentences []Spoken // what was being spoken, to resume mid-item
 }
 
 type job struct {
@@ -167,7 +194,7 @@ type jobDone struct{ err error }
 
 // explained carries the explainer's output back to the loop.
 type explained struct {
-	sentences []string
+	sentences []Spoken
 	from      int
 	answer    bool
 	err       error
@@ -253,7 +280,13 @@ func (o *Orchestrator) Run(ctx context.Context) error {
 		o.transition(StateDone, "no segments to walk")
 		return nil
 	}
-	o.enterItem(0)
+	start := 0
+	for i, s := range o.segs {
+		if s.ID == o.cfg.StartAt {
+			start = i
+		}
+	}
+	o.enterItem(start)
 
 	for {
 		if o.state == StateDone {
@@ -370,6 +403,17 @@ func (o *Orchestrator) onIntent(in Intent) {
 	case IntentNavigate:
 		o.navigate(in.Target)
 		return
+	case IntentContinue, IntentRepeat:
+		// Manual controls (#28): resume from pause, or repeat the current
+		// item from any walkthrough state, without having to speak first.
+		switch o.state {
+		case StatePaused:
+			o.transition(StateListening, "manual "+string(in.Kind))
+		case StateReading, StateExplaining, StateWindow:
+			if in.Kind == IntentRepeat {
+				o.onVoice(o.cursor)
+			}
+		}
 	}
 
 	if o.state != StateListening {
@@ -412,9 +456,9 @@ func (o *Orchestrator) enterItem(i int) {
 	o.startExplaining(0)
 }
 
-func (o *Orchestrator) startReading(fromSentence int, sentences []string) {
+func (o *Orchestrator) startReading(fromSentence int, sentences []Spoken) {
 	if sentences == nil {
-		sentences = sentencesOf(o.segs[o.segIndex])
+		sentences = FromSpec(sentencesOf(o.segs[o.segIndex]))
 	}
 	o.transition(StateReading, "read segment")
 	o.speak(sentences, fromSentence, nil)
@@ -427,7 +471,7 @@ func (o *Orchestrator) startExplaining(fromSentence int) {
 	o.speak(nil, fromSentence, &req)
 }
 
-func (o *Orchestrator) resumeExplaining(sentences []string, fromSentence int) {
+func (o *Orchestrator) resumeExplaining(sentences []Spoken, fromSentence int) {
 	o.transition(StateExplaining, "resume explanation")
 	o.speak(sentences, fromSentence, nil)
 }
@@ -567,7 +611,7 @@ func (o *Orchestrator) answer(kind RequestKind, in Intent, deepen bool) {
 // explainer for the sentences. The explainer's output comes back through the
 // loop (explained) so the loop knows what is being said before playback
 // starts, and an interruption can resume mid-item.
-func (o *Orchestrator) speak(sentences []string, from int, req *ExplainRequest) {
+func (o *Orchestrator) speak(sentences []Spoken, from int, req *ExplainRequest) {
 	if req == nil {
 		o.lastSpeak = sentences
 		o.speakJob(sentences, from, true)
@@ -587,7 +631,7 @@ func (o *Orchestrator) speak(sentences []string, from int, req *ExplainRequest) 
 // speakJob plays sentences[from:]. item says whether these are the current
 // walkthrough item's sentences (not an answer), whose playback offset is
 // needed to turn the app's positions into absolute ones.
-func (o *Orchestrator) speakJob(sentences []string, from int, item bool) {
+func (o *Orchestrator) speakJob(sentences []Spoken, from int, item bool) {
 	toSay := sentences
 	if from > 0 && from < len(toSay) {
 		toSay = toSay[from:]
@@ -662,9 +706,9 @@ func (o *Orchestrator) emit(kind domain.EventKind, detail string) {
 	o.deps.Observer(Snapshot{State: o.state, Cursor: o.cursor, Depth: len(o.stack)}, ev)
 }
 
-func sentenceAt(s []string, i int) string {
+func sentenceAt(s []Spoken, i int) string {
 	if i >= 0 && i < len(s) {
-		return s[i]
+		return s[i].Text
 	}
 	return ""
 }

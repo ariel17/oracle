@@ -28,7 +28,8 @@ type speaker struct {
 	active int
 }
 
-func (s *speaker) Speak(ctx context.Context, sentences []string) error {
+func (s *speaker) Speak(ctx context.Context, spoken []Spoken) error {
+	sentences := Texts(spoken)
 	s.mu.Lock()
 	s.calls = append(s.calls, slices.Clone(sentences))
 	s.active++
@@ -68,7 +69,7 @@ type explainer struct {
 	reqs []ExplainRequest
 }
 
-func (e *explainer) Explain(ctx context.Context, req ExplainRequest) ([]string, error) {
+func (e *explainer) Explain(ctx context.Context, req ExplainRequest) ([]Spoken, error) {
 	e.mu.Lock()
 	e.reqs = append(e.reqs, req)
 	e.mu.Unlock()
@@ -79,7 +80,7 @@ func (e *explainer) Explain(ctx context.Context, req ExplainRequest) ([]string, 
 		return nil, e.err
 	}
 	head := fmt.Sprintf("%s %s L%d", req.Kind, req.Segment.ID, req.Level)
-	return []string{head + ".", head + " second.", head + " third."}, nil
+	return FromSpec([]string{head + ".", head + " second.", head + " third."}), nil
 }
 
 func (e *explainer) requests() []ExplainRequest {
@@ -667,4 +668,39 @@ func TestOrchestratorCountsFailures(t *testing.T) {
 	if n := len(h.metrics.Points(ports.MetricExplainWait, ports.A("error.type", "error"))); n != 1 {
 		t.Errorf("failed wait points = %d, want 1", n)
 	}
+}
+
+func TestManualControls(t *testing.T) {
+	t.Run("continue resumes from pause", func(t *testing.T) {
+		h := start(t, Config{}, &speaker{block: true}, &explainer{})
+		h.waitState(StateExplaining, "s1")
+		h.waitSpeaking(1)
+		h.intent(Intent{Kind: IntentPause})
+		h.waitState(StatePaused, "")
+		h.intent(Intent{Kind: IntentContinue})
+		h.waitState(StateExplaining, "s1")
+	})
+	t.Run("repeat restarts the item without speaking first", func(t *testing.T) {
+		h := start(t, Config{}, &speaker{block: true}, &explainer{})
+		h.waitState(StateExplaining, "s1")
+		h.waitSpeaking(1)
+		h.intent(Intent{Kind: IntentRepeat})
+		h.waitState(StateExplaining, "s1")
+		h.waitSpeaking(2)
+		if got := h.sp.last(); got[0] != "explain s1 L0." {
+			t.Fatalf("repeat spoke %q", got)
+		}
+	})
+	t.Run("continue while explaining is ignored", func(t *testing.T) {
+		h := start(t, Config{}, &speaker{block: true}, &explainer{})
+		h.waitState(StateExplaining, "s1")
+		h.waitSpeaking(1)
+		h.intent(Intent{Kind: IntentContinue})
+		h.intent(Intent{Kind: IntentPause}) // still explaining s1 when the pause arrives
+		h.waitState(StatePaused, "s1")
+	})
+	t.Run("starts at the given segment", func(t *testing.T) {
+		h := start(t, Config{StartAt: "s2"}, &speaker{}, &explainer{})
+		h.waitState(StateExplaining, "s2")
+	})
 }
