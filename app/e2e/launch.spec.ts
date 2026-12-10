@@ -93,3 +93,44 @@ test("streams microphone audio to the backend only while voice is active", async
     await app.close();
   }
 });
+
+// TEMPORARY diagnostic for macOS CI (#64): which capture settings deliver signal from the fake device.
+test("diagnostic: fake microphone level by processing setting", async () => {
+  const wav = path.join(test.info().outputDir, "voice-burst.wav");
+  mkdirSync(path.dirname(wav), { recursive: true });
+  writeVoiceBurst(wav);
+  const root = process.getuid?.() === 0 ? ["--no-sandbox"] : [];
+  const app = await electron.launch({
+    args: [...root, "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", `--use-file-for-fake-audio-capture=${wav}`, appDir],
+  });
+  try {
+    const window = await app.firstWindow();
+    for (const constraints of [
+      { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+      { echoCancellation: true, noiseSuppression: false, autoGainControl: false },
+    ]) {
+      const result = await window.evaluate(async (c) => {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: c });
+        const ctx = new AudioContext();
+        const an = ctx.createAnalyser();
+        ctx.createMediaStreamSource(stream).connect(an);
+        const buf = new Float32Array(an.fftSize);
+        let max = 0;
+        const end = performance.now() + 5500;
+        while (performance.now() < end) {
+          await new Promise((r) => setTimeout(r, 50));
+          an.getFloatTimeDomainData(buf);
+          for (const v of buf) max = Math.max(max, Math.abs(v));
+        }
+        const settings = stream.getAudioTracks()[0].getSettings();
+        stream.getTracks().forEach((t) => t.stop());
+        await ctx.close();
+        return { max, state: ctx.state, rate: ctx.sampleRate, settings };
+      }, constraints);
+      console.log(`diagnostic ${process.platform} ${JSON.stringify(constraints)} -> ${JSON.stringify(result)}`);
+    }
+  } finally {
+    await app.close();
+  }
+});
