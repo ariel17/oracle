@@ -69,15 +69,16 @@ const (
 	MetricFalseBargeIn     = "oracle.bargein.false"               // NFR-05
 	MetricInterruptions    = "oracle.interruptions"               //
 	MetricIntents          = "oracle.intents"                     //
-	MetricExplainWait      = "oracle.explanation.wait.duration"   // backend part of NFR-02/NFR-03
-	MetricExplainCache     = "oracle.explanation.cache"           //
-	MetricPreprocess       = "oracle.spec.preprocess.duration"    // backend part of NFR-04
-	MetricLLMDuration      = "oracle.llm.request.duration"        //
-	MetricLLMTokens        = "oracle.llm.tokens"                  //
-	MetricLLMRetries       = "oracle.llm.retries"                 //
-	MetricSTTDuration      = "oracle.stt.duration"                // (#21)
-	MetricTTSFirstAudio    = "oracle.tts.first_audio.duration"    // (TTS adapter)
-	MetricErrors           = "oracle.errors"                      //
+	MetricIntentDetections = "oracle.intent.detections"
+	MetricExplainWait      = "oracle.explanation.wait.duration" // backend part of NFR-02/NFR-03
+	MetricExplainCache     = "oracle.explanation.cache"         //
+	MetricPreprocess       = "oracle.spec.preprocess.duration"  // backend part of NFR-04
+	MetricLLMDuration      = "oracle.llm.request.duration"      //
+	MetricLLMTokens        = "oracle.llm.tokens"                //
+	MetricLLMRetries       = "oracle.llm.retries"               //
+	MetricSTTDuration      = "oracle.stt.duration"              // (#21)
+	MetricTTSFirstAudio    = "oracle.tts.first_audio.duration"  // (TTS adapter)
+	MetricErrors           = "oracle.errors"                    //
 )
 
 // Instruments is the catalog of every metric the backend records. Adding a
@@ -91,6 +92,7 @@ func Instruments() []Instrument {
 		{MetricFalseBargeIn, Counter, "{interruption}", "Interruptions classified as noise (NFR-05).", nil},
 		{MetricInterruptions, Counter, "{interruption}", "Voice interruptions, by the state they cut.", []string{"state"}},
 		{MetricIntents, Counter, "{intent}", "Intents handled by the orchestrator.", []string{"intent.kind"}},
+		{MetricIntentDetections, Counter, "{detection}", "Utterances classified, by result and path (fast, model, fallback).", []string{"intent.kind", "intent.path"}},
 		{MetricExplainWait, Histogram, "s", "Explanation requested to sentences ready to speak.", []string{"request.kind", "error.type"}},
 		{MetricExplainCache, Counter, "{lookup}", "Explanation cache lookups.", []string{"cache.hit"}},
 		{MetricPreprocess, Histogram, "s", "Spec preprocessing (summary, glossary, claims).", []string{"cache.hit", "spec.size_bucket", "error.type"}},

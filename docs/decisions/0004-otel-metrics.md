@@ -1,6 +1,6 @@
 # 0004: Metrics with OpenTelemetry, export off by default
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-09
 - Requirements: NFR-01..NFR-05, NFR-06, NFR-09 (new)
 
@@ -17,18 +17,24 @@ The NFRs are latency targets that must be measured (#29). The maintainer asked f
 
 ## Instruments
 
-| Name | Type | Unit | Attributes |
-| --- | --- | --- | --- |
-| `oracle.bargein.cut.duration` (NFR-01) | histogram | s | — |
-| `oracle.answer.first_audio.duration` (NFR-02) | histogram | s | `request.kind` |
-| `oracle.paragraph.gap.duration` (NFR-03) | histogram | s | `prefetch.hit` |
-| `oracle.spec.ready.duration` (NFR-04) | histogram | s | `spec.size_bucket` |
-| `oracle.bargein.false` (NFR-05) | counter | {interruption} | — |
-| `oracle.llm.request.duration` | histogram | s | `llm.model`, `llm.operation`, `error.type` |
-| `oracle.llm.tokens` | counter | {token} | `llm.model`, `llm.token.type` (input, output, cache_read, cache_write) |
-| `oracle.stt.duration`, `oracle.tts.first_audio.duration` | histogram | s | — |
-| `oracle.explanation.cache` | counter | {lookup} | `cache.hit` |
-| `oracle.errors` | counter | {error} | `component`, `error.type` |
+The catalog in `backend/internal/ports/metrics.go` (`ports.Instruments`) is the source of truth: name, kind, unit, description, and the only attribute keys each metric accepts. `ports.ValidateMeasurement` rejects names outside it, undeclared keys, and values that aren't short identifiers (lowercase letters, digits, `. _ : -`, at most 64 characters), so free text can't reach an exporter. The fake used in every test records violations, and tests fail on any.
+
+Recorded now:
+
+| Metric | Where | Covers |
+| --- | --- | --- |
+| `oracle.llm.request.duration`, `oracle.llm.tokens`, `oracle.llm.retries` | Anthropic adapter | cost, latency, rate limits, cache use |
+| `oracle.spec.preprocess.duration` | preprocessor | backend part of NFR-04 |
+| `oracle.explanation.wait.duration` | orchestrator | backend part of NFR-02 and NFR-03 |
+| `oracle.explanation.cache` | explanation engine | cache hit rate |
+| `oracle.intent.detections` | intent detector | fast-path vs model vs fallback |
+| `oracle.intents`, `oracle.interruptions` | orchestrator | how the walkthrough is used |
+| `oracle.bargein.false` | orchestrator | NFR-05 |
+| `oracle.errors` | every component | failures by component |
+
+Declared for later, once Electron sends its timestamps (#29) or the adapters exist: `oracle.bargein.cut.duration` (NFR-01), `oracle.answer.first_audio.duration` (NFR-02), `oracle.paragraph.gap.duration` (NFR-03), `oracle.spec.ready.duration` (NFR-04), `oracle.stt.duration` (#21), `oracle.tts.first_audio.duration`.
+
+The OpenTelemetry adapter (`adapters/otelmetrics`) needs the OpenTelemetry Go SDK, which can't be downloaded in the current development environment; until it lands, the backend uses `ports.NoopMetrics`.
 
 ## Consequences
 

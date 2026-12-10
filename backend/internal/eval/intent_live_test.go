@@ -26,7 +26,7 @@ func TestIntentAccuracy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	d := core.NewIntentDetector(llm, "")
+	d := core.NewIntentDetector(llm, nil, "")
 
 	f, err := os.Open("../core/testdata/intents.tsv")
 	if err != nil {
