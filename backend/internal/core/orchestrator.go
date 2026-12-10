@@ -405,7 +405,7 @@ func (o *Orchestrator) onIntent(in Intent) {
 func (o *Orchestrator) enterItem(i int) {
 	o.segIndex = i
 	o.cursor = domain.Cursor{SegmentID: o.segs[i].ID}
-	if o.cfg.Mode == domain.ModeReadAndExplain {
+	if o.cfg.Mode == domain.ModeReadAndExplain && speakable(o.segs[i].Type) {
 		o.startReading(0, nil)
 		return
 	}
@@ -677,4 +677,10 @@ func sentencesOf(s domain.Segment) []string {
 		return nil
 	}
 	return []string{s.Text}
+}
+
+// speakable reports whether a segment can be read verbatim. Tables and code
+// are never read; the explainer describes them instead (FR-10).
+func speakable(t domain.SegmentType) bool {
+	return t != domain.SegmentTable && t != domain.SegmentCode
 }

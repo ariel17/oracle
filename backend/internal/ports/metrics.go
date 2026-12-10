@@ -62,23 +62,24 @@ type Instrument struct {
 // Metric names. Those marked "(app)" need timestamps from Electron and are
 // recorded once the app sends them (#29); the rest are recorded now.
 const (
-	MetricBargeInCut       = "oracle.bargein.cut.duration"        // NFR-01 (app)
-	MetricAnswerFirstAudio = "oracle.answer.first_audio.duration" // NFR-02 (app)
-	MetricParagraphGap     = "oracle.paragraph.gap.duration"      // NFR-03 (app)
-	MetricSpecReady        = "oracle.spec.ready.duration"         // NFR-04 (app)
-	MetricFalseBargeIn     = "oracle.bargein.false"               // NFR-05
-	MetricInterruptions    = "oracle.interruptions"               //
-	MetricIntents          = "oracle.intents"                     //
-	MetricIntentDetections = "oracle.intent.detections"
-	MetricExplainWait      = "oracle.explanation.wait.duration" // backend part of NFR-02/NFR-03
-	MetricExplainCache     = "oracle.explanation.cache"         //
-	MetricPreprocess       = "oracle.spec.preprocess.duration"  // backend part of NFR-04
-	MetricLLMDuration      = "oracle.llm.request.duration"      //
-	MetricLLMTokens        = "oracle.llm.tokens"                //
-	MetricLLMRetries       = "oracle.llm.retries"               //
-	MetricSTTDuration      = "oracle.stt.duration"              // (#21)
-	MetricTTSFirstAudio    = "oracle.tts.first_audio.duration"  // (TTS adapter)
-	MetricErrors           = "oracle.errors"                    //
+	MetricBargeInCut        = "oracle.bargein.cut.duration"        // NFR-01 (app)
+	MetricAnswerFirstAudio  = "oracle.answer.first_audio.duration" // NFR-02 (app)
+	MetricParagraphGap      = "oracle.paragraph.gap.duration"      // NFR-03 (app)
+	MetricSpecReady         = "oracle.spec.ready.duration"         // NFR-04 (app)
+	MetricFalseBargeIn      = "oracle.bargein.false"               // NFR-05
+	MetricInterruptions     = "oracle.interruptions"               //
+	MetricIntents           = "oracle.intents"                     //
+	MetricIntentDetections  = "oracle.intent.detections"
+	MetricExplainWait       = "oracle.explanation.wait.duration" // backend part of NFR-02/NFR-03
+	MetricExplainCache      = "oracle.explanation.cache"         //
+	MetricPreprocess        = "oracle.spec.preprocess.duration"  // backend part of NFR-04
+	MetricLLMDuration       = "oracle.llm.request.duration"      //
+	MetricLLMTokens         = "oracle.llm.tokens"                //
+	MetricLLMRetries        = "oracle.llm.retries"               //
+	MetricSTTDuration       = "oracle.stt.duration"              // (#21)
+	MetricTTSFirstAudio     = "oracle.tts.first_audio.duration"  // (TTS adapter)
+	MetricSpeechConversions = "oracle.speech.conversions"
+	MetricErrors            = "oracle.errors" //
 )
 
 // Instruments is the catalog of every metric the backend records. Adding a
@@ -101,6 +102,7 @@ func Instruments() []Instrument {
 		{MetricLLMRetries, Counter, "{retry}", "LLM requests retried.", []string{"llm.model", "error.type"}},
 		{MetricSTTDuration, Histogram, "s", "Speech-to-text duration per utterance.", []string{"error.type"}},
 		{MetricTTSFirstAudio, Histogram, "s", "Text-to-speech request to first audio chunk.", []string{"error.type"}},
+		{MetricSpeechConversions, Counter, "{conversion}", "Text rewritten for speech: acronyms, URLs, paths, symbols (FR-10).", []string{"conversion.kind"}},
 		{MetricErrors, Counter, "{error}", "Errors by component.", []string{"component", "error.type"}},
 	}
 }
