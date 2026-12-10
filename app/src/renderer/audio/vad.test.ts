@@ -123,12 +123,12 @@ describe("emitter", () => {
     const { makeEmitter } = await import("./capture");
     const calls: string[] = [];
     const emit = makeEmitter({
-      onset: () => calls.push("onset"),
+      onset: (at) => calls.push(at === 5 ? "onset" : `onset at ${at}`),
       offset: () => calls.push("offset"),
       audio: (seq) => calls.push(`audio ${seq}`),
     });
     const f = new Int16Array(1);
-    emit([{ type: "onset", preRoll: [f, f] }, { type: "audio", frame: f }]);
+    emit([{ type: "onset", preRoll: [f, f] }, { type: "audio", frame: f }], 5);
     emit([{ type: "audio", frame: f }, { type: "offset" }]);
     expect(calls).toEqual(["onset", "audio 0", "audio 1", "audio 2", "audio 3", "offset"]);
   });

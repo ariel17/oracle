@@ -39,7 +39,8 @@ backend/             Go
   internal/
     domain/          data model (inception §10); standard library only
     core/            orchestrator (state machine, cursor, depth stack); depends on domain and ports
-    spec/            Markdown → segments and sentences (FR-02)
+    spec/            Markdown → segments and sentences (FR-02), base/head diff (FR-14)
+    speech/          engine-agnostic speech helpers: estimated word marks (decision 0005)
     ports/           interfaces: STT, TTS, LLM, SpecSource, Store, Clock, Metrics, Secrets
       fakes/         in-memory fake for every port, for tests
       storetest/     contract suite every Store implementation must pass

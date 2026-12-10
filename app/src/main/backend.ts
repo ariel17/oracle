@@ -96,6 +96,13 @@ export class Backend {
     child.stdin.write(encodeAudio(stream, seq, sampleRate, pcm));
   }
 
+  /** Sends a one-way message (no reply), such as barge_in. */
+  notify(type: string, payload: unknown): void {
+    const child = this.child;
+    if (!child || this.status.state !== "ready") return;
+    child.stdin.write(encodeJson({ type, payload }));
+  }
+
   private request(type: string): Promise<BackendMessage> {
     const child = this.child;
     if (!child || this.status.state !== "ready") {

@@ -193,3 +193,24 @@ func TestServeReturnsOnCancel(t *testing.T) {
 		t.Fatal("Serve did not return after context cancellation")
 	}
 }
+
+func TestBargeInRecordsCutLatency(t *testing.T) {
+	m := fakes.NewMetrics()
+	s := NewServer(io.Discard, core.NewStatus("test"), m)
+	send := func(payload string) (Message, bool) {
+		return s.Handle(Frame{Kind: KindJSON, Payload: []byte(`{"type":"barge_in","payload":` + payload + `}`)})
+	}
+	if _, reply := send(`{"generation":2,"sentence":1,"word":3,"playing":true,"cutMs":12.5}`); reply {
+		t.Error("barge_in must not be answered")
+	}
+	send(`{"playing":false,"cutMs":0}`) // voice while silent: not an NFR-01 sample
+	if p := m.Points(ports.MetricBargeInCut); len(p) != 1 || p[0].Value != 0.0125 {
+		t.Errorf("cut points = %+v", p)
+	}
+	if reply, ok := send(`"nope"`); !ok || reply.Type != TypeError {
+		t.Errorf("bad payload: %+v", reply)
+	}
+	if v := m.Violations(); len(v) > 0 {
+		t.Error(v)
+	}
+}

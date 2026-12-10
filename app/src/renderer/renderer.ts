@@ -2,6 +2,8 @@
 // the microphone path (#20). The project picker (#10) replaces this view.
 
 import { startCapture, type Capture } from "./audio/capture.js";
+import { SpeechPlayer } from "./audio/player.js";
+import { testSpeech } from "./audio/test-speech.js";
 
 function describe(status: BackendStatus): string {
   switch (status.state) {
@@ -42,7 +44,12 @@ const voiceEl = document.querySelector<HTMLElement>('[data-testid="voice-indicat
 const utterancesEl = document.querySelector<HTMLElement>('[data-testid="utterances"]')!;
 const framesEl = document.querySelector<HTMLElement>('[data-testid="frames-sent"]')!;
 const levelEl = document.querySelector<HTMLElement>('[data-testid="mic-level"]')!;
+const playButton = document.querySelector<HTMLButtonElement>('[data-testid="play-test-speech"]')!;
+const speechState = document.querySelector<HTMLElement>('[data-testid="speech-state"]')!;
+const bargeInEl = document.querySelector<HTMLElement>('[data-testid="barge-in"]')!;
 let capture: Capture | undefined;
+let player: SpeechPlayer | undefined;
+let generation = 0;
 let utterances = 0;
 let frames = 0;
 
@@ -59,14 +66,26 @@ micButton.addEventListener("click", () => {
     micButton.setAttribute("aria-pressed", "false");
     micStatus.textContent = "";
     voiceEl.dataset.active = "false";
+    playButton.disabled = true;
+    player = undefined;
     return;
   }
   micStatus.textContent = "starting…";
   startCapture({
-    onset() {
+    onset(voiceStart) {
+      // Cut first: NFR-01 is measured from here, nothing may run before it.
+      const playing = player?.playing ?? false;
+      const pos = player?.cut() ?? null;
+      const cutMs = performance.now() - voiceStart;
       voiceEl.dataset.active = "true";
       utterancesEl.textContent = String(++utterances);
       window.oracle.voiceOnset();
+      if (playing) {
+        speechState.textContent = "cut";
+        bargeInEl.dataset.cutMs = cutMs.toFixed(1);
+        bargeInEl.textContent = pos ? `cut at sentence ${pos.sentence}, word ${pos.word} after ${cutMs.toFixed(0)} ms` : `cut after ${cutMs.toFixed(0)} ms`;
+      }
+      window.oracle.bargeIn({ generation: pos?.generation ?? -1, sentence: pos?.sentence ?? -1, word: pos?.word ?? -1, playing, cutMs });
     },
     offset() {
       voiceEl.dataset.active = "false";
@@ -87,6 +106,8 @@ micButton.addEventListener("click", () => {
   })
     .then((c) => {
       capture = c;
+      player = new SpeechPlayer(c.context);
+      playButton.disabled = false;
       micButton.textContent = "Stop microphone";
       micButton.setAttribute("aria-pressed", "true");
       micStatus.textContent = "listening";
@@ -94,4 +115,13 @@ micButton.addEventListener("click", () => {
     .catch((err: unknown) => {
       micStatus.textContent = `microphone unavailable: ${err instanceof Error ? err.message : String(err)}`;
     });
+});
+
+// Until the TTS adapter (#23) streams real speech, a synthetic voice exercises
+// playback and the local barge-in cut.
+playButton.addEventListener("click", () => {
+  if (!player || !capture) return;
+  generation++;
+  for (const s of testSpeech(generation, capture.context.sampleRate)) player.enqueue(s);
+  speechState.textContent = "playing";
 });
