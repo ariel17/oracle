@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/ariel17/oracle/backend/internal/domain"
+	"github.com/ariel17/oracle/backend/internal/ports"
 	"github.com/ariel17/oracle/backend/internal/ports/fakes"
 )
 
@@ -89,12 +90,13 @@ func (e *explainer) requests() []ExplainRequest {
 
 // harness runs an orchestrator and exposes what it observed.
 type harness struct {
-	t     *testing.T
-	o     *Orchestrator
-	sp    *speaker
-	ex    *explainer
-	clock *fakes.Clock
-	snaps chan Snapshot
+	t       *testing.T
+	o       *Orchestrator
+	sp      *speaker
+	ex      *explainer
+	clock   *fakes.Clock
+	metrics *fakes.Metrics
+	snaps   chan Snapshot
 
 	mu     sync.Mutex
 	events []domain.Event
@@ -118,14 +120,16 @@ func start(t *testing.T, cfg Config, sp *speaker, ex *explainer) *harness {
 	}
 	h := &harness{
 		t: t, sp: sp, ex: ex,
-		clock: fakes.NewClock(time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)),
-		snaps: make(chan Snapshot, 10000),
-		done:  make(chan error, 1),
+		clock:   fakes.NewClock(time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)),
+		snaps:   make(chan Snapshot, 10000),
+		done:    make(chan error, 1),
+		metrics: fakes.NewMetrics(),
 	}
 	h.o = NewOrchestrator(cfg, Deps{
 		Speaker:   sp,
 		Explainer: ex,
 		Clock:     h.clock,
+		Metrics:   h.metrics,
 		Observer: func(s Snapshot, e domain.Event) {
 			h.mu.Lock()
 			h.events = append(h.events, e)
@@ -144,6 +148,9 @@ func start(t *testing.T, cfg Config, sp *speaker, ex *explainer) *harness {
 		case <-h.done:
 		case <-time.After(2 * time.Second):
 			t.Error("Run did not return after cancel")
+		}
+		if v := h.metrics.Violations(); len(v) > 0 {
+			t.Errorf("metric violations: %v", v)
 		}
 	})
 	return h
@@ -611,5 +618,53 @@ func TestNoGoroutineLeaks(t *testing.T) {
 	if after := runtime.NumGoroutine(); after > before+1 {
 		buf := make([]byte, 1<<16)
 		t.Fatalf("goroutines: %d before, %d after\n%s", before, after, buf[:runtime.Stack(buf, true)])
+	}
+}
+
+func TestOrchestratorMetrics(t *testing.T) {
+	h := start(t, Config{}, &speaker{block: true}, &explainer{})
+	h.waitState(StateExplaining, "s1")
+	h.waitSpeaking(1)
+
+	// A noise interruption counts as a false barge-in (NFR-05).
+	h.voice(domain.Cursor{SegmentID: "s1", Sentence: 1})
+	h.waitState(StateListening, "")
+	h.intent(Intent{Kind: IntentNoise})
+	h.waitState(StateExplaining, "s1")
+	h.waitSpeaking(2)
+
+	// A real question does not.
+	h.voice(domain.Cursor{SegmentID: "s1"})
+	h.waitState(StateListening, "")
+	h.intent(Intent{Kind: IntentWhy})
+	h.waitState(StateAnswering, "")
+	h.waitSpeaking(3)
+
+	m := h.metrics
+	if got := m.Sum(ports.MetricInterruptions, ports.A("state", "explaining")); got != 2 {
+		t.Errorf("interruptions = %v, want 2", got)
+	}
+	if got := m.Sum(ports.MetricFalseBargeIn); got != 1 {
+		t.Errorf("false barge-ins = %v, want 1", got)
+	}
+	if got := m.Sum(ports.MetricIntents, ports.A("intent.kind", "why")); got != 1 {
+		t.Errorf("why intents = %v, want 1", got)
+	}
+	if n := len(m.Points(ports.MetricExplainWait, ports.A("request.kind", "why"))); n != 1 {
+		t.Errorf("why wait points = %d, want 1", n)
+	}
+	if n := len(m.Points(ports.MetricExplainWait, ports.A("request.kind", "explain"))); n < 1 {
+		t.Errorf("explain wait points = %d, want ≥ 1", n)
+	}
+}
+
+func TestOrchestratorCountsFailures(t *testing.T) {
+	h := start(t, Config{}, &speaker{}, &explainer{err: errors.New("provider down")})
+	h.waitState(StateWindow, "s1")
+	if got := h.metrics.Sum(ports.MetricErrors, ports.A("component", "orchestrator")); got != 1 {
+		t.Errorf("errors = %v, want 1", got)
+	}
+	if n := len(h.metrics.Points(ports.MetricExplainWait, ports.A("error.type", "error"))); n != 1 {
+		t.Errorf("failed wait points = %d, want 1", n)
 	}
 }

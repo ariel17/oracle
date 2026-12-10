@@ -17,16 +17,21 @@ const IntentModel = "claude-haiku-5-5"
 // with schema-constrained output. It never fails: anything it can't classify
 // becomes a free question, and an empty or filler utterance becomes noise.
 type IntentDetector struct {
-	llm   ports.LLM
-	model string
+	llm     ports.LLM
+	model   string
+	metrics ports.Metrics
 }
 
-// NewIntentDetector returns a detector. An empty model means IntentModel.
-func NewIntentDetector(llm ports.LLM, model string) *IntentDetector {
+// NewIntentDetector returns a detector. An empty model means IntentModel;
+// metrics may be nil.
+func NewIntentDetector(llm ports.LLM, metrics ports.Metrics, model string) *IntentDetector {
 	if model == "" {
 		model = IntentModel
 	}
-	return &IntentDetector{llm: llm, model: model}
+	if metrics == nil {
+		metrics = ports.NoopMetrics{}
+	}
+	return &IntentDetector{llm: llm, model: model, metrics: metrics}
 }
 
 // Detection is the result of Detect.
@@ -39,6 +44,20 @@ type Detection struct {
 // Detect classifies an utterance. Voice only controls the walkthrough
 // (inception §4.1), so there are no intents for projects, PRs, or modes.
 func (d *IntentDetector) Detect(ctx context.Context, utterance string) Detection {
+	det := d.detect(ctx, utterance)
+	path := "model"
+	switch {
+	case det.FastPath:
+		path = "fast"
+	case det.Err != nil:
+		path = "fallback"
+	}
+	d.metrics.Add(ctx, ports.MetricIntentDetections, 1,
+		ports.A("intent.kind", string(det.Intent.Kind)), ports.A("intent.path", path))
+	return det
+}
+
+func (d *IntentDetector) detect(ctx context.Context, utterance string) Detection {
 	norm := normalizeUtterance(utterance)
 	if norm == "" {
 		return Detection{Intent: Intent{Kind: IntentNoise}, FastPath: true}

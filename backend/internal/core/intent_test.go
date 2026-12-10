@@ -84,7 +84,7 @@ func TestFastPathNeverMisclassifies(t *testing.T) {
 
 func TestDetectFastPath(t *testing.T) {
 	llm := fakes.NewLLM()
-	d := NewIntentDetector(llm, "")
+	d := NewIntentDetector(llm, nil, "")
 	tests := []struct {
 		in   string
 		want Intent
@@ -131,7 +131,7 @@ func TestDetectWithModel(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			llm := fakes.NewLLM()
 			llm.QueueStructured([]byte(tt.reply))
-			got := NewIntentDetector(llm, "").Detect(context.Background(), tt.in)
+			got := NewIntentDetector(llm, nil, "").Detect(context.Background(), tt.in)
 			if got.FastPath || got.Intent != tt.want || (got.Err != nil) != tt.hasErr {
 				t.Fatalf("Detect(%q) = %+v, want %+v (err %v)", tt.in, got, tt.want, tt.hasErr)
 			}
@@ -146,7 +146,7 @@ func TestDetectWithModel(t *testing.T) {
 func TestDetectModelFailureFallsBack(t *testing.T) {
 	llm := fakes.NewLLM()
 	llm.Err = errors.New("provider down")
-	got := NewIntentDetector(llm, "custom-model").Detect(context.Background(), "¿Qué pasa si se cae?")
+	got := NewIntentDetector(llm, nil, "custom-model").Detect(context.Background(), "¿Qué pasa si se cae?")
 	if got.Err == nil || got.Intent != (Intent{Kind: IntentQuestion, Text: "¿Qué pasa si se cae?"}) {
 		t.Fatalf("Detect = %+v, want a free question and the error", got)
 	}
@@ -157,7 +157,7 @@ func TestDetectCancelled(t *testing.T) {
 	cancel()
 	llm := fakes.NewLLM()
 	llm.QueueStructured([]byte(`{"intent":"why","target":""}`))
-	got := NewIntentDetector(llm, "").Detect(ctx, "¿Y la retención por qué?")
+	got := NewIntentDetector(llm, nil, "").Detect(ctx, "¿Y la retención por qué?")
 	if !errors.Is(got.Err, context.Canceled) || got.Intent.Kind != IntentQuestion {
 		t.Fatalf("Detect on a cancelled context = %+v", got)
 	}

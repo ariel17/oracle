@@ -318,6 +318,7 @@ A second step turns it into text for the ear: sentences under 20 words, no lists
 
 - **NFR-06 Privacy:** spec, index and sessions on local disk, with the option to delete them. Only the text the LLM needs goes to the cloud, with a provider that doesn't train on the data. Audio is not stored.
 - **NFR-07 Security:** read-only GitHub access; token in the OS keychain; IPC over the child process's pipes, with no listening port.
+- **NFR-09 Observability:** the backend instruments its metrics with OpenTelemetry: the NFR-01..NFR-05 latencies as histograms, plus LLM calls (count, latency, input/output/cached tokens), STT and TTS latency, cache hits, and errors by component. Export is off by default; it turns on with the standard `OTEL_EXPORTER_OTLP_*` environment variables (OTLP to a collector the user runs). Metric names and attributes carry no spec text, transcriptions, repo names or tokens (NFR-06). The local p50/p95 report (#29) reads the same measurements and needs no collector.
 - **NFR-08 Platform:** the MVP targets macOS and Linux (see [`docs/decisions/0001-mvp-os.md`](decisions/0001-mvp-os.md)); Windows comes in phase 2.
 
 ## 12. Risks
