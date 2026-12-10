@@ -23,6 +23,7 @@ const (
 	TypePong       = "pong"
 	TypeAudioStats = "audio_stats"
 	TypeError      = "error"
+	TypeBargeIn    = "barge_in"
 )
 
 // Message is the envelope of every JSON frame.
@@ -33,6 +34,16 @@ type Message struct {
 	Error    string          `json:"error,omitempty"`
 	Version  string          `json:"version,omitempty"`  // ready only
 	Protocol int             `json:"protocol,omitempty"` // ready only
+}
+
+// BargeIn is the payload of a barge_in message: the app already muted TTS
+// locally (#27) and reports where, and how long the cut took.
+type BargeIn struct {
+	Generation int     `json:"generation"`
+	Sentence   int     `json:"sentence"`
+	Word       int     `json:"word"`
+	Playing    bool    `json:"playing"` // false: voice while nothing was playing
+	CutMs      float64 `json:"cutMs"`   // voice onset to TTS muted, measured in the app
 }
 
 // AudioStats is the payload of an audio_stats reply.
@@ -89,6 +100,13 @@ func (s *Server) Handle(f Frame) (Message, bool) {
 			b, _ := json.Marshal(s.stats)
 			s.mu.Unlock()
 			return Message{Type: TypeAudioStats, ID: in.ID, Payload: b}, true
+		case TypeBargeIn:
+			var b BargeIn
+			if err := json.Unmarshal(in.Payload, &b); err != nil {
+				return Message{Type: TypeError, ID: in.ID, Error: "invalid barge_in payload"}, true
+			}
+			s.recordBargeIn(b)
+			return Message{}, false
 		default:
 			return Message{Type: TypeError, ID: in.ID, Error: fmt.Sprintf("unknown message type %q", in.Type)}, true
 		}
@@ -101,6 +119,14 @@ func (s *Server) Handle(f Frame) (Message, bool) {
 		return Message{}, false
 	default:
 		return Message{Type: TypeError, Error: fmt.Sprintf("unknown frame kind 0x%02x", f.Kind)}, true
+	}
+}
+
+// recordBargeIn records NFR-01 when something was playing. Handing the
+// position to the orchestrator comes with session wiring (#28).
+func (s *Server) recordBargeIn(b BargeIn) {
+	if b.Playing && b.CutMs >= 0 {
+		s.metrics.Record(context.Background(), ports.MetricBargeInCut, b.CutMs/1000)
 	}
 }
 

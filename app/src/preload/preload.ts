@@ -15,6 +15,9 @@ const api: OracleApi = {
   sendAudio(seq, pcm) {
     ipcRenderer.send("audio:frame", seq, new Uint8Array(pcm.buffer, pcm.byteOffset, pcm.byteLength));
   },
+  bargeIn(info) {
+    ipcRenderer.send("speech:barge-in", info);
+  },
   audioStats() {
     return ipcRenderer.invoke("audio:stats") as Promise<AudioStats>;
   },

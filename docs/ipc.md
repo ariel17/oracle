@@ -44,6 +44,7 @@ Every JSON frame is an object with a `type`. Requests carry an `id`, and the rep
 | `ping` | app → backend | `id` | Liveness and latency check |
 | `pong` | backend → app | `id` | Reply to `ping` |
 | `audio_stats` | both | `id`; reply `payload: {frames, samples, gaps}` | Audio received so far (diagnostics and tests) |
+| `barge_in` | app → backend | `payload: {generation, sentence, word, playing, cutMs}`; no reply | The app already muted TTS on voice onset (#27); where it was cut, and voice onset → mute in ms (NFR-01) |
 | `error` | backend → app | `id` (if the request had one), `error` | The request couldn't be handled |
 
 Protocol version: **1**. Any change to framing or to the meaning of an existing message bumps it; adding a message type doesn't.

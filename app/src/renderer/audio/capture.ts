@@ -6,8 +6,13 @@ import { Downsampler, floatToInt16, Framer, rmsDb, TARGET_RATE } from "./dsp.js"
 import { EnergyDetector, FRAME_MS, VoiceGate, type GateEvent } from "./vad.js";
 
 export interface CaptureSink {
-  /** Voice started: cut TTS now (NFR-01), locally, before the backend hears anything. */
-  onset(): void;
+  /**
+   * Voice started: cut TTS now (NFR-01), locally, before the backend hears
+   * anything. voiceStart is when the first voiced frame of this utterance was
+   * processed (performance.now()), so onset - voiceStart is the VAD's share
+   * of the cut latency.
+   */
+  onset(voiceStart: number): void;
   offset(): void;
   audio(seq: number, pcm: Int16Array): void;
   /** Input level and noise floor in dBFS, about every 100 ms, for the level meter. */
@@ -28,13 +33,13 @@ export const MIC_CONSTRAINTS: MediaTrackConstraints = {
 };
 
 /** Wires gate events to the sink, numbering audio frames per utterance stream. */
-export function makeEmitter(sink: CaptureSink): (events: GateEvent[]) => void {
+export function makeEmitter(sink: CaptureSink): (events: GateEvent[], voiceStart?: number) => void {
   let seq = 0;
-  return (events) => {
+  return (events, voiceStart = performance.now()) => {
     for (const ev of events) {
       switch (ev.type) {
         case "onset":
-          sink.onset();
+          sink.onset(voiceStart);
           for (const frame of ev.preRoll) sink.audio(seq++, frame);
           break;
         case "audio":
@@ -63,9 +68,14 @@ export async function startCapture(sink: CaptureSink): Promise<Capture> {
 
   let peak = -Infinity;
   let frames = 0;
+  let voiceStart = 0;
+  let wasSpeech = false;
   node.port.onmessage = (e: MessageEvent<{ samples: Float32Array }>) => {
     for (const frame of framer.push(floatToInt16(down.push(e.data.samples)))) {
-      emit(gate.push(frame, detector.isSpeech(frame)));
+      const speech = detector.isSpeech(frame);
+      if (speech && !wasSpeech) voiceStart = performance.now();
+      wasSpeech = speech;
+      emit(gate.push(frame, speech), voiceStart);
       peak = Math.max(peak, rmsDb(frame));
       if (++frames % 5 === 0) {
         sink.level?.(peak, detector.noiseFloorDb);

@@ -21,6 +21,16 @@ interface OracleApi {
   /** One 16 kHz mono PCM frame of the current utterance. */
   sendAudio(seq: number, pcm: Int16Array): void;
   audioStats(): Promise<AudioStats>;
+  /** TTS was cut locally on voice onset (#27): where, and how long it took. */
+  bargeIn(info: BargeInInfo): void;
+}
+
+interface BargeInInfo {
+  generation: number;
+  sentence: number;
+  word: number;
+  playing: boolean;
+  cutMs: number;
 }
 
 interface Window {

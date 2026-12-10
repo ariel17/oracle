@@ -102,3 +102,32 @@ test("streams microphone audio to the backend only while voice is active", async
   }
 });
 
+
+test("cuts speech locally on voice onset and reports where (barge-in, NFR-01)", async () => {
+  const wav = path.join(test.info().outputDir, "voice-burst.wav");
+  mkdirSync(path.dirname(wav), { recursive: true });
+  writeVoiceBurst(wav);
+  const root = process.getuid?.() === 0 ? ["--no-sandbox"] : [];
+  const app = await electron.launch({
+    args: [...root, "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", `--use-file-for-fake-audio-capture=${wav}`, appDir],
+  });
+  try {
+    const window = await app.firstWindow();
+    await expect(window.getByTestId("backend-status")).toHaveText(/^ready/);
+    if (process.platform === "darwin") await window.evaluate(installSyntheticMicrophone);
+    await window.getByTestId("mic").click();
+    await expect(window.getByTestId("mic-status")).toHaveText("listening");
+    // 7.2 s of speech: the fixture's voice burst (every 5 s) lands inside it.
+    await window.getByTestId("play-test-speech").click();
+    await expect(window.getByTestId("speech-state")).toHaveText("playing");
+
+    await expect(window.getByTestId("speech-state")).toHaveText("cut", { timeout: 9_000 });
+    const bargeIn = window.getByTestId("barge-in");
+    await expect(bargeIn).toHaveText(/^cut at sentence \d, word \d+ after \d+ ms$/);
+    const cutMs = Number(await bargeIn.getAttribute("data-cut-ms"));
+    console.log(`barge-in: voice onset to TTS muted in ${cutMs.toFixed(1)} ms (NFR-01: ≤ 250 ms p95)`);
+    expect(cutMs).toBeLessThanOrEqual(250);
+  } finally {
+    await app.close();
+  }
+});

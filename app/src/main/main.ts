@@ -44,6 +44,18 @@ let audioStream = 0;
 ipcMain.on("audio:onset", () => {
   audioStream++;
 });
+ipcMain.on("speech:barge-in", (_event, b: unknown) => {
+  if (typeof b !== "object" || b === null) return;
+  const { generation, sentence, word, playing, cutMs } = b as Record<string, unknown>;
+  const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : -1);
+  backend.notify("barge_in", {
+    generation: num(generation),
+    sentence: num(sentence),
+    word: num(word),
+    playing: playing === true,
+    cutMs: num(cutMs),
+  });
+});
 ipcMain.on("audio:frame", (_event, seq: number, pcm: Uint8Array) => {
   if (!Number.isInteger(seq) || !(pcm instanceof Uint8Array) || pcm.byteLength % 2 !== 0) return;
   backend.sendAudio(audioStream, seq, 16000, Buffer.from(pcm.buffer, pcm.byteOffset, pcm.byteLength));
