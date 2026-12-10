@@ -75,10 +75,10 @@ type PRList struct {
 
 const prPageSize = 50
 
-const openPRsQuery = `query($owner: String!, $repo: String!, $after: String) {
+const openPRsQuery = `query($owner: String!, $repo: String!, $first: Int!, $after: String) {
   viewer { login }
   repository(owner: $owner, name: $repo) {
-    pullRequests(states: OPEN, first: 50, after: $after, orderBy: {field: UPDATED_AT, direction: DESC}) {
+    pullRequests(states: OPEN, first: $first, after: $after, orderBy: {field: UPDATED_AT, direction: DESC}) {
       pageInfo { hasNextPage endCursor }
       nodes {
         number title updatedAt isDraft
@@ -101,7 +101,7 @@ func (c *Client) OpenPRs(ctx context.Context, tok Token, owner, repo string, spe
 	for {
 		body, err := json.Marshal(map[string]any{
 			"query":     openPRsQuery,
-			"variables": map[string]any{"owner": owner, "repo": repo, "after": after},
+			"variables": map[string]any{"owner": owner, "repo": repo, "first": prPageSize, "after": after},
 		})
 		if err != nil {
 			return PRList{}, fmt.Errorf("github: pull requests: %w", err)

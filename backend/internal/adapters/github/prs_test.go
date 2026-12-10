@@ -78,7 +78,7 @@ func TestOpenPRs(t *testing.T) {
 			Variables map[string]any `json:"variables"`
 		}
 		_ = json.NewDecoder(r.Body).Decode(&body)
-		if body.Variables["owner"] != "acme" || body.Variables["repo"] != "payments" || !strings.Contains(body.Query, "states: OPEN") {
+		if body.Variables["owner"] != "acme" || body.Variables["repo"] != "payments" || body.Variables["first"] != float64(50) || !strings.Contains(body.Query, "states: OPEN") {
 			http.Error(w, "bad query", 400)
 			return
 		}
