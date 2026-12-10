@@ -1,0 +1,39 @@
+[
+ {
+  "filename": "docs/webhooks.md",
+  "status": "modified",
+  "additions": 30,
+  "deletions": 4
+ },
+ {
+  "filename": "docs/delivery.md",
+  "previous_filename": "docs/old-delivery.md",
+  "status": "renamed",
+  "additions": 2,
+  "deletions": 1
+ },
+ {
+  "filename": "docs/new-spec.mdx",
+  "status": "added",
+  "additions": 50,
+  "deletions": 0
+ },
+ {
+  "filename": "docs/legacy.rst",
+  "status": "removed",
+  "additions": 0,
+  "deletions": 80
+ },
+ {
+  "filename": "cmd/main.go",
+  "status": "modified",
+  "additions": 10,
+  "deletions": 2
+ },
+ {
+  "filename": "notes/todo.md",
+  "status": "added",
+  "additions": 3,
+  "deletions": 0
+ }
+]

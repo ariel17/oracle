@@ -85,6 +85,7 @@ const (
 	MetricAudioUtterances   = "oracle.audio.utterances"
 	MetricAudioFrame        = "oracle.audio.frame.duration"
 	MetricAudioGaps         = "oracle.audio.gaps"
+	MetricSpecFetchCache    = "oracle.spec.fetch.cache"
 	MetricErrors            = "oracle.errors" //
 )
 
@@ -115,6 +116,7 @@ func Instruments() []Instrument {
 		{MetricAudioUtterances, Counter, "{utterance}", "Voice utterances streamed by the app (one per VAD onset).", nil},
 		{MetricAudioFrame, Histogram, "s", "Duration of each PCM frame received; the sum is the audio sent while voice was active.", nil},
 		{MetricAudioGaps, Counter, "{frame}", "Audio frames lost between the app and the backend (sequence gaps).", nil},
+		{MetricSpecFetchCache, Counter, "{lookup}", "Spec file reads served from the cache of content by commit.", []string{"cache.hit"}},
 		{MetricErrors, Counter, "{error}", "Errors by component.", []string{"component", "error.type"}},
 	}
 }

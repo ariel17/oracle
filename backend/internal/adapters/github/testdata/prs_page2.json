@@ -1,0 +1,58 @@
+{
+ "data": {
+  "viewer": {
+   "login": "octo-reader"
+  },
+  "repository": {
+   "pullRequests": {
+    "pageInfo": {
+     "hasNextPage": false,
+     "endCursor": "Y3Vyc29yOjM="
+    },
+    "nodes": [
+     {
+      "number": 40,
+      "title": "RFC: event retention",
+      "updatedAt": "2026-12-09T08:00:00Z",
+      "isDraft": true,
+      "author": null,
+      "labels": {
+       "nodes": [
+        {
+         "name": "rfc"
+        },
+        {
+         "name": "Spec"
+        }
+       ]
+      },
+      "reviewRequests": {
+       "nodes": [
+        {
+         "requestedReviewer": {}
+        }
+       ]
+      },
+      "files": {
+       "pageInfo": {
+        "hasNextPage": true
+       },
+       "nodes": [
+        {
+         "path": "rfcs/0007-retention.adoc",
+         "additions": 120,
+         "deletions": 0
+        },
+        {
+         "path": "README.md",
+         "additions": 2,
+         "deletions": 0
+        }
+       ]
+      }
+     }
+    ]
+   }
+  }
+ }
+}

@@ -1,0 +1,11 @@
+{
+ "number": 42,
+ "title": "Webhooks retry policy",
+ "body": "Changes the retry policy.\n\nSee the spec.",
+ "base": {
+  "sha": "b4se"
+ },
+ "head": {
+  "sha": "h3ad"
+ }
+}
