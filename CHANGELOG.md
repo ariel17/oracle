@@ -10,6 +10,7 @@ Toward [v0.1.0 — MVP](https://github.com/ariel17/oracle/milestone/1).
 
 ### Added
 
+- Backend metrics through a `ports.Metrics` catalog: LLM latency, tokens and retries; preprocessing time; explanation wait and cache hits; intents, interruptions and false barge-ins (NFR-05); errors by component. Attribute values are validated so no spec text can leak; OpenTelemetry export is pending the SDK (NFR-09, decision 0004, #58).
 - Explanation engine: structured explanations with every reason's origin verified in code (a `spec` or `pr` citation that doesn't resolve becomes `inference`), spoken as short sentences that say where each reason comes from, depth levels 0–2, and a per-(segment, level, mode) cache (#17, #57).
 - Intent detector: a local fast path for common short utterances and a small model with schema-constrained output for the rest, falling back to a free question (#24, #54).
 - Questions are anchored to the sentence that was playing, or to the concept they name (#53).
@@ -35,6 +36,7 @@ Toward [v0.1.0 — MVP](https://github.com/ariel17/oracle/milestone/1).
 ### Documentation
 
 - Inception (scope and requirements), CLAUDE.md, versioned roadmap, and testing strategy (#1, #2, #41, #42).
-- Decisions: macOS and Linux for the MVP (0001, #44); Claude as the LLM with no embeddings and Whisper `small` (0002, #49).
+- NFR-09 observability added to the inception (#58).
+- Decisions: macOS and Linux for the MVP (0001, #44); Claude as the LLM with no embeddings and Whisper `small` (0002, #49); OpenTelemetry metrics with export off by default (0004, #58).
 
 [Unreleased]: https://github.com/ariel17/oracle/commits/main
