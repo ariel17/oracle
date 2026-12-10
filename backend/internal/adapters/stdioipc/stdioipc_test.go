@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"strings"
 	"testing"
 	"time"
 
@@ -212,5 +213,34 @@ func TestBargeInRecordsCutLatency(t *testing.T) {
 	}
 	if v := m.Violations(); len(v) > 0 {
 		t.Error(v)
+	}
+}
+
+func TestRoutes(t *testing.T) {
+	var out bytes.Buffer
+	in := bytes.Buffer{}
+	for _, m := range []Message{{Type: "hello", ID: "1"}, {Type: "quiet", ID: "2"}, {Type: "nope", ID: "3"}} {
+		b, _ := json.Marshal(m)
+		_ = WriteFrame(&in, Frame{Kind: KindJSON, Payload: b})
+	}
+	err := Serve(context.Background(), &in, &out, core.NewStatus("t"), nil, func(s *Server) {
+		s.On("hello", func(m Message) (Message, bool) { return Message{Type: "hi", ID: m.ID}, true })
+		s.On("quiet", func(Message) (Message, bool) { return Message{}, false })
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var types []string
+	for {
+		f, err := ReadFrame(&out)
+		if err != nil {
+			break
+		}
+		var m Message
+		_ = json.Unmarshal(f.Payload, &m)
+		types = append(types, m.Type+":"+m.ID)
+	}
+	if strings.Join(types, ",") != "ready:,hi:1,error:3" {
+		t.Errorf("replies = %v", types)
 	}
 }

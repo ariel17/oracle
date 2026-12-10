@@ -137,6 +137,7 @@ type Config struct {
 	Mode      domain.ReadingMode
 	Window    time.Duration // pause between paragraphs; default 1.5s
 	MaxDepth  int           // deepest "why" level; default 2 (MVP)
+	StartAt   string        // segment id to start from (a mode switch restarts here); "" = the first
 }
 
 // Deps are the orchestrator's collaborators.
@@ -279,7 +280,13 @@ func (o *Orchestrator) Run(ctx context.Context) error {
 		o.transition(StateDone, "no segments to walk")
 		return nil
 	}
-	o.enterItem(0)
+	start := 0
+	for i, s := range o.segs {
+		if s.ID == o.cfg.StartAt {
+			start = i
+		}
+	}
+	o.enterItem(start)
 
 	for {
 		if o.state == StateDone {
@@ -396,6 +403,17 @@ func (o *Orchestrator) onIntent(in Intent) {
 	case IntentNavigate:
 		o.navigate(in.Target)
 		return
+	case IntentContinue, IntentRepeat:
+		// Manual controls (#28): resume from pause, or repeat the current
+		// item from any walkthrough state, without having to speak first.
+		switch o.state {
+		case StatePaused:
+			o.transition(StateListening, "manual "+string(in.Kind))
+		case StateReading, StateExplaining, StateWindow:
+			if in.Kind == IntentRepeat {
+				o.onVoice(o.cursor)
+			}
+		}
 	}
 
 	if o.state != StateListening {
